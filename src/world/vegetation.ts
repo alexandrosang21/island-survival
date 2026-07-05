@@ -77,6 +77,7 @@ export class Vegetation {
 
   private meshes: THREE.InstancedMesh[] = [];
   private zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  private handleToId = new Map<number, string>();
 
   constructor(
     seed: number,
@@ -143,7 +144,7 @@ export class Vegetation {
         const rotY = rand() * Math.PI * 2;
         const id = `tree_${String(treeId++).padStart(4, '0')}`;
         this.setInstance(mesh, i, t.pos, rotY, scale);
-        this.objects.set(id, {
+        this.register({
           id, kind: 'tree', position: t.pos, rotationY: rotY, scale,
           meshIndex: this.meshes.indexOf(mesh), instanceIndex: i,
           colliderHandle: this.createTrunkCollider(t.pos, scale), removed: false,
@@ -155,10 +156,12 @@ export class Vegetation {
       const rotY = rand() * Math.PI * 2;
       const id = `rock_${String(i).padStart(4, '0')}`;
       this.setInstance(rockMesh, i, pos, rotY, scale);
-      this.objects.set(id, {
+      // Big rocks block movement; small ones get a sensor so they are still
+      // raycast-harvestable without tripping the character controller.
+      this.register({
         id, kind: 'rock', position: pos, rotationY: rotY, scale,
         meshIndex: this.meshes.indexOf(rockMesh), instanceIndex: i,
-        colliderHandle: scale > 0.8 ? this.createRockCollider(pos, scale) : null, removed: false,
+        colliderHandle: this.createRockCollider(pos, scale, scale <= 0.8), removed: false,
       });
     });
     bushes.forEach((pos, i) => {
@@ -166,10 +169,10 @@ export class Vegetation {
       const rotY = rand() * Math.PI * 2;
       const id = `bush_${String(i).padStart(4, '0')}`;
       this.setInstance(bushMesh, i, pos, rotY, scale);
-      this.objects.set(id, {
+      this.register({
         id, kind: 'bush', position: pos, rotationY: rotY, scale,
         meshIndex: this.meshes.indexOf(bushMesh), instanceIndex: i,
-        colliderHandle: null, removed: false,
+        colliderHandle: this.createBushSensor(pos, scale), removed: false,
       });
     });
 
@@ -194,8 +197,20 @@ export class Vegetation {
     if (obj.colliderHandle !== null) {
       const collider = this.physicsWorld.getCollider(obj.colliderHandle);
       if (collider) this.physicsWorld.removeCollider(collider, false);
+      this.handleToId.delete(obj.colliderHandle);
       obj.colliderHandle = null;
     }
+  }
+
+  /** Look up the world object a Rapier raycast hit. */
+  objectByColliderHandle(handle: number): WorldObject | undefined {
+    const id = this.handleToId.get(handle);
+    return id ? this.objects.get(id) : undefined;
+  }
+
+  private register(obj: WorldObject): void {
+    this.objects.set(obj.id, obj);
+    if (obj.colliderHandle !== null) this.handleToId.set(obj.colliderHandle, obj.id);
   }
 
   private createInstancedMesh(
@@ -226,8 +241,17 @@ export class Vegetation {
     return this.physicsWorld.createCollider(desc).handle;
   }
 
-  private createRockCollider(pos: THREE.Vector3, scale: number): number {
-    const desc = this.rapier.ColliderDesc.ball(0.85 * scale).setTranslation(pos.x, pos.y + 0.3 * scale, pos.z);
+  private createRockCollider(pos: THREE.Vector3, scale: number, sensor: boolean): number {
+    const desc = this.rapier.ColliderDesc.ball(0.85 * scale)
+      .setTranslation(pos.x, pos.y + 0.3 * scale, pos.z)
+      .setSensor(sensor);
+    return this.physicsWorld.createCollider(desc).handle;
+  }
+
+  private createBushSensor(pos: THREE.Vector3, scale: number): number {
+    const desc = this.rapier.ColliderDesc.ball(0.8 * scale)
+      .setTranslation(pos.x, pos.y + 0.5 * scale, pos.z)
+      .setSensor(true);
     return this.physicsWorld.createCollider(desc).handle;
   }
 }

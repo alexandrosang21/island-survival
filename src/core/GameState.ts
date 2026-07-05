@@ -3,6 +3,7 @@
  * lives here — never Three.js or Rapier objects. Meshes and colliders are
  * recreated from this state (+ the world seed) on load.
  */
+import type { ItemId } from '../survival/items';
 
 export interface PlayerState {
   pos: [number, number, number];
@@ -10,9 +11,24 @@ export interface PlayerState {
   pitch: number;
 }
 
+export interface SurvivalStats {
+  /** All 0–100. At 0 hunger/thirst, health starts draining. */
+  health: number;
+  hunger: number;
+  thirst: number;
+  energy: number;
+}
+
+export interface InventorySlot {
+  itemId: ItemId;
+  count: number;
+}
+
 export interface WorldState {
   /** IDs of world objects (trees/rocks/bushes) that no longer exist. */
   removedObjectIds: string[];
+  /** Accumulated harvest damage per object ID (partial chops). */
+  objectDamage: Record<string, number>;
 }
 
 export interface GameState {
@@ -23,8 +39,15 @@ export interface GameState {
   /** 0..1 — 0 = 06:00 (sunrise), 0.25 = noon, 0.5 = 18:00, 0.75 = midnight. */
   timeOfDay: number;
   player: PlayerState;
+  /** Respawn point (beach), set once at world creation. */
+  spawn: [number, number, number];
+  survival: SurvivalStats;
+  /** Hotbar-sized inventory for Phase 2 v1 (the Σακίδιο expands this later). */
+  inventory: InventorySlot[];
   world: WorldState;
 }
+
+export const INVENTORY_SLOTS = 8;
 
 export function createInitialState(seed: number): GameState {
   return {
@@ -33,6 +56,9 @@ export function createInitialState(seed: number): GameState {
     day: 1,
     timeOfDay: 0.08, // early morning
     player: { pos: [0, 5, 0], yaw: 0, pitch: 0 },
-    world: { removedObjectIds: [] },
+    spawn: [0, 5, 0],
+    survival: { health: 100, hunger: 90, thirst: 85, energy: 100 },
+    inventory: [],
+    world: { removedObjectIds: [], objectDamage: {} },
   };
 }

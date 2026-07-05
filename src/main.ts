@@ -17,6 +17,8 @@ import { Terrain } from './world/terrain';
 import { Water } from './world/water';
 import { Vegetation } from './world/vegetation';
 import { PlayerController } from './player/controller';
+import { InteractionSystem } from './player/interaction';
+import { StatsSystem } from './survival/stats';
 import { Hud } from './ui/hud';
 import { STRINGS } from './ui/strings';
 
@@ -65,11 +67,20 @@ async function main(): Promise<void> {
 
   const input = new Input(renderer.domElement);
   const spawn = terrain.findBeachSpawn();
+  state.spawn = [spawn.x, spawn.y, spawn.z];
   state.player.yaw = Math.atan2(spawn.x, spawn.z); // face the island center
   const player = new PlayerController(rapier, physicsWorld, input, bus, spawn);
 
+  const interaction = new InteractionSystem(rapier, physicsWorld, vegetation, terrain, player, input, bus);
+  const stats = new StatsSystem(bus, player);
+
   const hud = new Hud(document.body, backend);
   const physicsDebug = new PhysicsDebugRenderer(scene, physicsWorld);
+
+  stats.onDeath = () => {
+    player.teleport(new THREE.Vector3(...state.spawn));
+    hud.showToast(STRINGS.death);
+  };
 
   const eyePos = new THREE.Vector3();
   const loop = new GameLoop(
@@ -83,7 +94,7 @@ async function main(): Promise<void> {
       water.updateVisual(renderDt);
       dayNight.updateVisual(camera.position);
       physicsDebug.update();
-      hud.update(renderDt, dayNight.clockText, state.day);
+      hud.update(renderDt, dayNight.clockText, state, interaction.target);
 
       if (input.consumeKey('F3')) physicsDebug.toggle();
 
@@ -92,6 +103,8 @@ async function main(): Promise<void> {
   );
   loop.addSystem(player);
   loop.addSystem({ update: () => physicsWorld.step() });
+  loop.addSystem(interaction);
+  loop.addSystem(stats);
   loop.addSystem(dayNight);
 
   // Pause is tied to pointer lock: Esc releases the lock → menu appears.

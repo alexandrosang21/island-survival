@@ -1,9 +1,15 @@
 /**
- * HUD overlay: crosshair, in-game clock, dev stats (FPS/backend), and the
- * pause menu shown whenever pointer lock is released.
- * Phase 2 adds the stats bars + hotbar here.
+ * HUD overlay: crosshair, stats bars, 8-slot hotbar, interaction prompt,
+ * in-game clock, dev stats (FPS/backend), and the pause menu shown whenever
+ * pointer lock is released.
  */
+import type { GameState } from '../core/GameState';
+import { INVENTORY_SLOTS } from '../core/GameState';
+import type { InteractionTarget } from '../player/interaction';
+import { ITEM_DEFS } from '../survival/items';
 import { STRINGS } from './strings';
+
+const STAT_KEYS = ['health', 'hunger', 'thirst', 'energy'] as const;
 
 export class Hud {
   onResume: (() => void) | null = null;
@@ -11,17 +17,38 @@ export class Hud {
   private devStats: HTMLElement;
   private clock: HTMLElement;
   private pauseMenu: HTMLElement;
+  private prompt: HTMLElement;
+  private toast: HTMLElement;
+  private statFills = new Map<string, HTMLElement>();
+  private hotbarSlots: HTMLElement[] = [];
   private frames = 0;
   private fpsTimer = 0;
-  private fps = 0;
+  private toastTimer = 0;
+  private backend: string;
 
   constructor(root: HTMLElement, backend: string) {
+    this.backend = backend;
     const hud = document.createElement('div');
     hud.id = 'hud';
     hud.innerHTML = `
       <div id="crosshair"></div>
       <div id="dev-stats"></div>
       <div id="clock"></div>
+      <div id="prompt"></div>
+      <div id="toast"></div>
+      <div id="stats-bars">
+        ${STAT_KEYS.map(
+          (key) => `
+          <div class="stat-row">
+            <span class="stat-label">${STRINGS.stats[key]}</span>
+            <div class="stat-bar"><div class="stat-fill stat-${key}" data-stat="${key}"></div></div>
+          </div>`,
+        ).join('')}
+      </div>
+      <div id="hotbar">
+        ${Array.from({ length: INVENTORY_SLOTS }, (_, i) => `
+          <div class="hotbar-slot"><span class="slot-key">${i + 1}</span><span class="slot-name"></span><span class="slot-count"></span></div>`).join('')}
+      </div>
       <div id="pause-menu">
         <h1>${STRINGS.paused}</h1>
         <button id="resume-btn">${STRINGS.resume}</button>
@@ -36,27 +63,66 @@ export class Hud {
     this.devStats = hud.querySelector('#dev-stats')!;
     this.clock = hud.querySelector('#clock')!;
     this.pauseMenu = hud.querySelector('#pause-menu')!;
+    this.prompt = hud.querySelector('#prompt')!;
+    this.toast = hud.querySelector('#toast')!;
+    for (const el of hud.querySelectorAll<HTMLElement>('.stat-fill')) {
+      this.statFills.set(el.dataset.stat!, el);
+    }
+    this.hotbarSlots = [...hud.querySelectorAll<HTMLElement>('.hotbar-slot')];
     this.devStats.textContent = `— fps · ${backend}`;
-    this.backend = backend;
 
     hud.querySelector('#resume-btn')!.addEventListener('click', () => this.onResume?.());
   }
-
-  private backend: string;
 
   setPaused(paused: boolean): void {
     this.pauseMenu.classList.toggle('hidden', !paused);
   }
 
-  update(renderDt: number, clockText: string, day: number): void {
+  /** Transient center-screen message (death, warnings). */
+  showToast(text: string): void {
+    this.toast.textContent = text;
+    this.toastTimer = 4;
+  }
+
+  update(renderDt: number, clockText: string, state: GameState, target: InteractionTarget): void {
     this.frames++;
     this.fpsTimer += renderDt;
     if (this.fpsTimer >= 0.5) {
-      this.fps = Math.round(this.frames / this.fpsTimer);
+      const fps = Math.round(this.frames / this.fpsTimer);
       this.frames = 0;
       this.fpsTimer = 0;
-      this.devStats.textContent = `${this.fps} fps · ${this.backend}`;
+      this.devStats.textContent = `${fps} fps · ${this.backend}`;
     }
-    this.clock.textContent = `${STRINGS.day} ${day} — ${clockText}`;
+    this.clock.textContent = `${STRINGS.day} ${state.day} — ${clockText}`;
+
+    for (const key of STAT_KEYS) {
+      const el = this.statFills.get(key)!;
+      const value = state.survival[key];
+      el.style.width = `${value}%`;
+      el.classList.toggle('stat-low', value < 20);
+    }
+
+    for (let i = 0; i < this.hotbarSlots.length; i++) {
+      const slotEl = this.hotbarSlots[i];
+      const slot = state.inventory[i];
+      slotEl.classList.toggle('filled', !!slot);
+      slotEl.classList.toggle('consumable', !!slot && !!ITEM_DEFS[slot.itemId].consumable);
+      slotEl.querySelector('.slot-name')!.textContent = slot ? STRINGS.items[slot.itemId] : '';
+      slotEl.querySelector('.slot-count')!.textContent = slot ? `×${slot.count}` : '';
+    }
+
+    this.prompt.textContent = this.promptText(target);
+
+    if (this.toastTimer > 0) {
+      this.toastTimer -= renderDt;
+      this.toast.style.opacity = String(Math.min(1, this.toastTimer / 1.5));
+    }
+  }
+
+  private promptText(target: InteractionTarget): string {
+    if (!target) return '';
+    if (target.kind === 'drink') return `E — ${STRINGS.prompts.drink}`;
+    const progress = target.hp > 1 ? ` (${target.hits}/${target.hp})` : '';
+    return `E — ${STRINGS.prompts[target.objectKind]}${progress}`;
   }
 }

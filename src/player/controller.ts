@@ -22,8 +22,11 @@ const MAX_PITCH = Math.PI / 2 - 0.05;
 export class PlayerController implements System {
   yaw = 0;
   pitch = 0;
+  /** True while actually running (moving + Shift + energy left) — drains energy. */
+  isSprinting = false;
 
-  private body: RAPIER.RigidBody;
+  /** Public so raycasts (interaction) can exclude the player's own body. */
+  readonly body: RAPIER.RigidBody;
   private collider: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
   private velocityY = 0;
@@ -72,8 +75,11 @@ export class PlayerController implements System {
     if (input.isDown('KeyD')) strafe += 1;
     if (input.isDown('KeyA')) strafe -= 1;
 
-    const speed = input.isDown('ShiftLeft') || input.isDown('ShiftRight') ? RUN_SPEED : WALK_SPEED;
+    const wantSprint = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+    const canSprint = this.bus.state.survival.energy > 2;
+    const speed = wantSprint && canSprint ? RUN_SPEED : WALK_SPEED;
     const move = new THREE.Vector3(strafe, 0, -forward);
+    this.isSprinting = wantSprint && canSprint && move.lengthSq() > 0;
     if (move.lengthSq() > 0) {
       move.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * dt);
     }
