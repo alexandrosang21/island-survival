@@ -1,0 +1,101 @@
+# PLAN.md — Roadmap ανά φάση
+
+Κάθε φάση τελειώνει με κάτι **παίξιμο**. Τσεκάρουμε τα boxes καθώς ολοκληρώνονται.
+
+---
+
+## Φάση 0 — Setup ✅ (μερικώς έτοιμο στο scaffold)
+- [x] Vite + TypeScript project
+- [x] Minimal Three.js scene (έδαφος, φως, ουρανός) — `src/main.ts`
+- [x] Renderer upgrade σε WebGPURenderer με WebGL fallback — `src/core/renderer.ts` (το backend φαίνεται στο dev HUD)
+- [x] Rapier init (async WASM load) + debug wireframe toggle (F3) — `src/core/physics.ts`
+- [x] Asset loader utility (GLTFLoader + DRACOLoader, με loading screen) — `src/core/assets.ts` (έτοιμο, αχρησιμοποίητο μέχρι να μπουν GLB)
+- [ ] Κατέβασμα asset packs (βλ. §Assets παρακάτω) στο `public/assets/` — προς το παρόν procedural low-poly placeholders
+
+## Φάση 1 — Ο κόσμος
+Στόχος: περπατάς σε ένα όμορφο νησί με μέρα/νύχτα.
+- [x] **Terrain**: heightmap από simplex noise (~600x600m νησί), χρωματισμός ανά ύψος (άμμος→γρασίδι→βράχος), Rapier collider — `src/world/terrain.ts` (trimesh αντί heightfield: ταυτίζεται 1:1 με το render mesh· + λίμνη + κεντρικό ύψωμα για τον μελλοντικό Σταθμό ΙΡΙΣ)
+- [x] **First-person controller**: WASD + mouse look (Pointer Lock), Rapier kinematic character controller, τρέξιμο (Shift), άλμα, βαρύτητα — `src/player/controller.ts` (fixed 30Hz logic + interpolated camera)
+- [x] **Νερό**: θάλασσα γύρω από το νησί (animated plane) + 1 λίμνη στο εσωτερικό — `src/world/water.ts` (ποτάμι: αργότερα αν χρειαστεί)
+- [x] **Βλάστηση**: ~1100 δέντρα (πεύκα/ελιές) + 320 πέτρες + 380 θάμνοι με InstancedMesh, seed-based, κάθε instance με σταθερό ID (`tree_0412`) + collider — `src/world/vegetation.ts`
+- [x] **Day/night cycle**: 20 λεπτά = 1 μέρα. Ήλιος/φεγγάρι, χρώματα ουρανού/fog, αστέρια τη νύχτα, ρολόι στο HUD — `src/core/daynight.ts`
+- [ ] **Ατμόσφαιρα**: fog ✅ — ambient ήχοι εκκρεμούν (χρειάζονται audio assets από Kenney)
+- [x] Pause menu (Esc/pointer lock) + FPS counter & renderer backend (dev) — `src/ui/hud.ts`
+
+## Φάση 2 — Survival loop
+Στόχος: πείνα/δίψα/ενέργεια σε πιέζουν, μαζεύεις resources για να ζήσεις.
+- [ ] **Stats system**: hunger, thirst, energy, health (0-100). Πέφτουν με ρυθμούς: δίψα πιο γρήγορα από πείνα· ενέργεια πέφτει με τρέξιμο/δουλειά· στο 0 πείνα/δίψα → πέφτει health
+- [ ] **HUD**: μπάρες stats, ώρα ημέρας, hotbar 8 θέσεων
+- [ ] **Harvesting**: raycast interaction (E ή click). Κόψιμο δέντρου με τσεκούρι (3-5 χτυπήματα, τρέμουλο + particles, πέφτει → γίνεται logs). Πέτρες → stone. Θάμνοι → sticks, berries
+- [ ] **Inventory — «Το Σακίδιο» (signature feature)**: με Tab ανοίγει το σακίδιο απλωμένο σαν πανί στο έδαφος — τα items φαίνονται ως **πραγματικά 3D αντικείμενα** πάνω του (render σε ξεχωριστό overlay scene με δική του κάμερα), όχι εικονίδια σε grid. Hover → highlight + όνομα/ποσότητα. Ομαδοποίηση ανά τύπο (στοίβα logs, σωρός από πέτρες).
+- [ ] **Crafting πάνω στο πανί (visual, στυλ Forest)**: click σε items → μετακινούνται στο **κέντρο του πανιού** (crafting area). Όταν ο συνδυασμός ταιριάζει με συνταγή, εμφανίζεται **γρανάζι** → click = craft με μικρό animation συναρμολόγησης. Λάθος συνδυασμός → τα items γυρνούν πίσω. Συνταγές v1: πέτρινο τσεκούρι (stick+stone+rope), φωτιά (sticks+stones), δοχείο νερού, ψητό κρέας/ψάρι, δάδα, ρόπαλο
+- [ ] **Recipe hints**: με 1 σωστό υλικό στο κέντρο, αχνά περιγράμματα δείχνουν τι λείπει για πιθανές συνταγές (quality-of-life που δεν είχε το Forest)
+- [ ] **Φαγητό/νερό**: berries (λίγο φαγητό), πόσιμο από λίμνη (χέρια = ρίσκο αρρώστιας αργότερα, δοχείο+βράσιμο = καθαρό), μαγείρεμα στη φωτιά
+- [ ] **Ύπνος**: κοντά σε φωτιά/καταφύγιο → περνά η νύχτα, γεμίζει energy
+- [ ] **Θάνατος & respawn**: στην παραλία, χάνεις μέρος του inventory
+
+## Φάση 3 — Building
+Στόχος: χτίζεις τη βάση σου.
+- [ ] **Placement system**: επιλογή blueprint → ghost preview (πράσινο=ok, κόκκινο=όχι), rotation (R), τοποθέτηση με click, κόστος σε resources
+- [ ] **Δομικά**: foundation, τοίχος, τοίχος με πόρτα/παράθυρο, σκεπή, σκάλα — snapping μεταξύ τους (sockets)
+- [ ] **Λειτουργικά**: πόρτα (ανοίγει), αποθήκη (κιβώτιο με δικό του inventory), κρεβάτι (respawn point + ύπνος), campfire upgrade, ξηραντήριο κρέατος
+- [ ] **Καταστροφή/επισκευή** κτισμάτων
+
+## Φάση 4 — Accounts & Cloud saves
+Στόχος: το progress σώζεται στον λογαριασμό του παίκτη.
+- [ ] **Serialization**: πλήρες `GameState` → JSON με πεδίο `version` (schema versioning + migration functions ώστε παλιά saves να μη σπάνε ποτέ): player (θέση/stats/inventory), world diff (κομμένα δέντρα/πέτρες με IDs), κτίσματα, containers, ώρα/μέρα, lore flags, world seed
+- [ ] **LocalStorage saves** πρώτα: auto-save κάθε 2', manual save, 3 slots
+- [ ] **Supabase setup**: project, auth (email/password + Google), πίνακας `saves` (user_id, slot, state jsonb, updated_at), Row Level Security ώστε καθένας να βλέπει μόνο τα δικά του
+- [ ] **Sync**: login screen, upload/download saves, conflict resolution (νεότερο κερδίζει, με προειδοποίηση)
+
+## Φάση 5 — Enemies & Combat
+### 5α — Wildlife
+- [ ] Ελάφια & κουνέλια: wander, φεύγουν όταν πλησιάζεις → κυνήγι για κρέας/δέρμα
+- [ ] Αγριογούρουνα: ουδέτερα, επιτίθενται αν τα χτυπήσεις
+- [ ] Λύκοι: τη νύχτα κυνηγούν τον παίκτη σε ακτίνα
+- [ ] AI: finite state machine (Idle → Wander → Flee/Chase → Attack), απλό steering + slope avoidance (όχι πλήρες navmesh στην αρχή)
+- [ ] Spawning ανά βιότοπο + respawn με cooldown
+### 5β — Combat & Hollow Ones
+- [ ] Melee combat: χτύπημα με τσεκούρι/ρόπαλο, hit reactions, health bars εχθρών, τόξο+βέλη
+- [ ] **Hollow Ones** (βλ. LORE.md): spawn από στόμια σπηλιών **μόνο νύχτα**, φοβούνται τη φωτιά (κρατιούνται μακριά από campfire/δάδες), stalk συμπεριφορά — σε παρακολουθούν από τα δέντρα πριν επιτεθούν
+- [ ] **Escalation**: όσο περισσότερα lore findings μαζεύεις, τόσο πιο πολλά/επιθετικά γίνονται (tension mechanic)
+- [ ] Επιθέσεις σε κτίσματα σε raid nights (κάθε ~5 μέρες)
+
+## Φάση 6 — Lore & Story
+- [ ] **Findings system**: σημειώσεις, κασέτες (με ήχο ή text), αντικείμενα — pickup → journal screen (J) με συλλογή/χάρτη προόδου
+- [ ] **Τοποθεσίες**: ναυάγιο (start), 3 ερευνητικά outposts, κεντρικός σταθμός "Σταθμός ΙΡΙΣ", 2 σπηλιές, bunker φινάλε — χειροποίητη τοποθέτηση πάνω στο procedural terrain
+- [ ] **Progression flags**: findings ξεκλειδώνουν πόρτες/κωδικούς → επόμενη τοποθεσία
+- [ ] **Φινάλε**: επισκευή ραδιοπομπού (χρειάζεται 3 εξαρτήματα από τις 3 τοποθεσίες) → επιλογή τέλους (βλ. LORE.md)
+- [ ] Ήχοι/μουσική για tension, intro cutscene κειμένου
+
+## Φάση 7 — Polish (backlog)
+- [ ] Καιρός (βροχή → πέφτει θερμοκρασία), εποχές
+- [ ] Ψάρεμα, καλλιέργειες
+- [ ] Gamepad support, touch controls για tablet/κινητό, settings menu (γραφικά/ήχος/ευαισθησία)
+- [ ] Optimization pass: LOD, texture atlases, chunked terrain
+
+## Φάση 8 — Multiplayer Co-op (μελλοντικό, αλλά προετοιμασμένο)
+Στόχος: 2-4 φίλοι στο ίδιο νησί.
+- [ ] **Server**: Node.js authoritative server με Colyseus (ή custom WebSocket) — ο server κρατά το έργο-αλήθειας GameState, οι clients στέλνουν actions
+- [ ] **Sync**: player positions/animations με interpolation, world events (κόψιμο, χτίσιμο, pickups) ως broadcast actions, shared day/night clock
+- [ ] **Co-op mechanics**: κοινά κτίσματα/αποθήκες, revive αναίσθητου συμπαίκτη, split του lore (όποιος βρει finding το βλέπουν όλοι στο journal)
+- [ ] **Hosting**: invite με room code, το save ανήκει στον host (Supabase)
+- [ ] Hollow Ones scaling με αριθμό παικτών
+
+> **Προετοιμασία από τώρα (ισχύει από τη Φάση 1!)**: βλ. CLAUDE.md §Multiplayer-ready αρχιτεκτονική.
+
+---
+
+## Assets (όλα CC0 — δωρεάν και για εμπορική χρήση)
+
+| Πηγή | Τι παίρνουμε | URL |
+|---|---|---|
+| Quaternius — Ultimate Nature Pack | δέντρα, πέτρες, θάμνοι, γρασίδι, λουλούδια | https://quaternius.com |
+| Quaternius — Animals/Ultimate Animated Animals | ελάφι, λύκος, αγριογούρουνο, κουνέλι (με animations) | https://quaternius.com |
+| Quaternius — Monsters Pack | βάση για Hollow Ones (θα τα κάνουμε retexture σκούρα/χλωμά) | https://quaternius.com |
+| Kenney — Survival Kit | εργαλεία, φωτιά, κιβώτια, σκηνή, building pieces | https://kenney.nl/assets/survival-kit |
+| Kenney — Audio packs | UI sounds, footsteps, impacts | https://kenney.nl/assets?q=audio |
+| ambientCG | terrain textures (grass, rock, sand) αν χρειαστούν | https://ambientcg.com |
+| Poly Pizza | συμπληρωματικά μοντέλα (ναυάγιο, ραδιοπομπός, κασέτες) | https://poly.pizza |
+
+Οδηγία: τα GLB μπαίνουν σε `public/assets/models/<pack>/`, με `CREDITS.md` που καταγράφει πηγή/άδεια. Προτίμηση σε Draco-compressed εκδόσεις όπου υπάρχουν.

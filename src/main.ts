@@ -1,0 +1,123 @@
+/**
+ * Island Survival — bootstrap.
+ * Wires core (renderer/physics/loop/input), world (terrain/water/vegetation),
+ * player and UI together. Gameplay logic runs at a fixed 30 Hz on GameState
+ * via actions; rendering runs at display rate (CLAUDE.md architecture).
+ */
+import * as THREE from 'three';
+import './ui/styles.css';
+import { createRenderer } from './core/renderer';
+import { initPhysics, PhysicsDebugRenderer } from './core/physics';
+import { GameLoop } from './core/loop';
+import { Input } from './core/input';
+import { ActionBus } from './core/actions';
+import { createInitialState } from './core/GameState';
+import { DayNightCycle } from './core/daynight';
+import { Terrain } from './world/terrain';
+import { Water } from './world/water';
+import { Vegetation } from './world/vegetation';
+import { PlayerController } from './player/controller';
+import { Hud } from './ui/hud';
+import { STRINGS } from './ui/strings';
+
+const DEFAULT_SEED = 1987; // the year the island vanished from the maps (LORE.md)
+
+const loadingEl = document.getElementById('loading')!;
+const loadingText = document.getElementById('loading-text')!;
+
+function setLoading(text: string): void {
+  loadingText.textContent = text;
+}
+
+async function main(): Promise<void> {
+  const app = document.getElementById('app')!;
+
+  setLoading(STRINGS.loading);
+  const { renderer, backend } = await createRenderer(app);
+
+  setLoading(STRINGS.loadingPhysics);
+  const { rapier, world: physicsWorld } = await initPhysics();
+  physicsWorld.timestep = 1 / 30;
+
+  setLoading(STRINGS.loadingWorld);
+  const state = createInitialState(DEFAULT_SEED);
+  const bus = new ActionBus(state);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 1600);
+  camera.rotation.order = 'YXZ';
+
+  const terrain = new Terrain(state.seed);
+  scene.add(terrain.mesh);
+  terrain.createCollider(rapier, physicsWorld);
+
+  const water = new Water(terrain);
+  scene.add(water.group);
+
+  const vegetation = new Vegetation(state.seed, terrain, rapier, physicsWorld);
+  scene.add(vegetation.group);
+  vegetation.applyRemovedIds(state.world.removedObjectIds);
+  bus.subscribe((action) => {
+    if (action.type === 'REMOVE_WORLD_OBJECT') vegetation.removeObject(action.objectId);
+  });
+
+  const dayNight = new DayNightCycle(scene, bus, state.seed);
+
+  const input = new Input(renderer.domElement);
+  const spawn = terrain.findBeachSpawn();
+  state.player.yaw = Math.atan2(spawn.x, spawn.z); // face the island center
+  const player = new PlayerController(rapier, physicsWorld, input, bus, spawn);
+
+  const hud = new Hud(document.body, backend);
+  const physicsDebug = new PhysicsDebugRenderer(scene, physicsWorld);
+
+  const eyePos = new THREE.Vector3();
+  const loop = new GameLoop(
+    (cb) => renderer.setAnimationLoop(cb),
+    (renderDt, alpha) => {
+      if (input.pointerLocked) player.applyLook();
+      camera.rotation.y = player.yaw;
+      camera.rotation.x = player.pitch;
+      camera.position.copy(player.getEyePosition(alpha, eyePos));
+
+      water.updateVisual(renderDt);
+      dayNight.updateVisual(camera.position);
+      physicsDebug.update();
+      hud.update(renderDt, dayNight.clockText, state.day);
+
+      if (input.consumeKey('F3')) physicsDebug.toggle();
+
+      renderer.render(scene, camera);
+    },
+  );
+  loop.addSystem(player);
+  loop.addSystem({ update: () => physicsWorld.step() });
+  loop.addSystem(dayNight);
+
+  // Pause is tied to pointer lock: Esc releases the lock → menu appears.
+  input.onLockChange = (locked) => {
+    loop.paused = !locked;
+    hud.setPaused(!locked);
+  };
+  hud.onResume = () => input.requestPointerLock();
+  renderer.domElement.addEventListener('click', () => {
+    if (!input.pointerLocked) input.requestPointerLock();
+  });
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // Start paused, showing the menu (doubles as the "click to play" screen).
+  loop.paused = true;
+  hud.setPaused(true);
+  loop.start();
+  loadingEl.classList.add('hidden');
+}
+
+main().catch((err) => {
+  console.error('Boot failed:', err);
+  setLoading(`Σφάλμα εκκίνησης: ${err instanceof Error ? err.message : String(err)}`);
+});
