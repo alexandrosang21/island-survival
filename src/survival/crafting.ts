@@ -1,0 +1,80 @@
+/**
+ * Recipe definitions + matching for the Σακίδιο crafting cloth.
+ * A recipe crafts when the items placed in the cloth's center form EXACTLY
+ * its ingredient multiset. Partial (subset) placements produce hints.
+ */
+import type { GameState } from '../core/GameState';
+import type { ItemId } from './items';
+
+export interface Recipe {
+  id: string;
+  ingredients: Array<{ itemId: ItemId; count: number }>;
+  result: { itemId: ItemId; count: number };
+}
+
+/** v1 recipes (PLAN Phase 2). Φωτιά/δάδα/δοχείο/μαγείρεμα follow with fire. */
+export const RECIPES: Recipe[] = [
+  {
+    id: 'rope',
+    ingredients: [{ itemId: 'fiber', count: 3 }],
+    result: { itemId: 'rope', count: 1 },
+  },
+  {
+    id: 'axe_stone',
+    ingredients: [
+      { itemId: 'stick', count: 1 },
+      { itemId: 'stone', count: 1 },
+      { itemId: 'rope', count: 1 },
+    ],
+    result: { itemId: 'axe_stone', count: 1 },
+  },
+];
+
+function toCounts(items: ItemId[]): Map<ItemId, number> {
+  const counts = new Map<ItemId, number>();
+  for (const id of items) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return counts;
+}
+
+/** Exact multiset match → the recipe that crafts, else null. */
+export function matchRecipe(centerItems: ItemId[]): Recipe | null {
+  const counts = toCounts(centerItems);
+  outer: for (const recipe of RECIPES) {
+    if (recipe.ingredients.length !== counts.size) continue;
+    for (const ing of recipe.ingredients) {
+      if (counts.get(ing.itemId) !== ing.count) continue outer;
+    }
+    return recipe;
+  }
+  return null;
+}
+
+/**
+ * Recipe hint (PLAN: quality-of-life the Forest lacked): if the center items
+ * are a proper subset of some recipe, return what is still missing.
+ */
+export function findHint(centerItems: ItemId[]): { recipe: Recipe; missing: ItemId[] } | null {
+  if (centerItems.length === 0) return null;
+  const counts = toCounts(centerItems);
+  outer: for (const recipe of RECIPES) {
+    const missing: ItemId[] = [];
+    for (const [id, n] of counts) {
+      const ing = recipe.ingredients.find((i) => i.itemId === id);
+      if (!ing || n > ing.count) continue outer;
+    }
+    for (const ing of recipe.ingredients) {
+      const have = counts.get(ing.itemId) ?? 0;
+      for (let i = have; i < ing.count; i++) missing.push(ing.itemId);
+    }
+    if (missing.length > 0) return { recipe, missing };
+  }
+  return null;
+}
+
+export function countItem(state: GameState, itemId: ItemId): number {
+  return state.inventory.reduce((sum, slot) => (slot.itemId === itemId ? sum + slot.count : sum), 0);
+}
+
+export function hasItem(state: GameState, itemId: ItemId): boolean {
+  return countItem(state, itemId) > 0;
+}

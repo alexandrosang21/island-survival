@@ -68,12 +68,15 @@ export class PlayerController implements System {
   /** Fixed-timestep movement. */
   update(dt: number): void {
     const input = this.input;
+    // Movement input only while pointer-locked — with a free cursor (Σακίδιο,
+    // pause) gravity still applies but keys are ignored.
+    const locked = input.pointerLocked;
     let forward = 0;
     let strafe = 0;
-    if (input.isDown('KeyW')) forward += 1;
-    if (input.isDown('KeyS')) forward -= 1;
-    if (input.isDown('KeyD')) strafe += 1;
-    if (input.isDown('KeyA')) strafe -= 1;
+    if (locked && input.isDown('KeyW')) forward += 1;
+    if (locked && input.isDown('KeyS')) forward -= 1;
+    if (locked && input.isDown('KeyD')) strafe += 1;
+    if (locked && input.isDown('KeyA')) strafe -= 1;
 
     const wantSprint = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
     const canSprint = this.bus.state.survival.energy > 2;
@@ -84,7 +87,7 @@ export class PlayerController implements System {
       move.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * dt);
     }
 
-    if (this.grounded && input.isDown('Space')) {
+    if (locked && this.grounded && input.isDown('Space')) {
       this.velocityY = JUMP_VELOCITY;
       this.grounded = false;
     }

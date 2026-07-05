@@ -1,0 +1,101 @@
+/**
+ * Small low-poly 3D representations of inventory items for the Σακίδιο cloth.
+ * Each call returns a fresh group (~unit scale in meters, sitting on y=0),
+ * plus pile placement patterns so stacks read as piles, not grids.
+ */
+import * as THREE from 'three';
+import type { ItemId } from '../survival/items';
+
+function mat(color: number, opts: { rough?: number; metal?: number } = {}): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    roughness: opts.rough ?? 0.9,
+    metalness: opts.metal ?? 0,
+    flatShading: true,
+  });
+}
+
+export function buildItemUnit(itemId: ItemId): THREE.Group {
+  const g = new THREE.Group();
+  switch (itemId) {
+    case 'log': {
+      const log = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.4, 7), mat(0x6b4a2b));
+      log.rotation.z = Math.PI / 2;
+      log.position.y = 0.05;
+      g.add(log);
+      break;
+    }
+    case 'stick': {
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.017, 0.34, 5), mat(0x8a6a42));
+      stick.rotation.z = Math.PI / 2;
+      stick.position.y = 0.017;
+      g.add(stick);
+      break;
+    }
+    case 'stone': {
+      const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(0.055, 0), mat(0x8b8578));
+      stone.scale.set(1, 0.75, 1.15);
+      stone.position.y = 0.04;
+      g.add(stone);
+      break;
+    }
+    case 'berries': {
+      const m = mat(0x8e3b6b, { rough: 0.6 });
+      const offsets: Array<[number, number, number]> = [
+        [0, 0.025, 0], [0.04, 0.025, 0.02], [-0.03, 0.025, 0.03], [0.01, 0.06, 0.02],
+      ];
+      for (const [x, y, z] of offsets) {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), m);
+        b.position.set(x, y, z);
+        g.add(b);
+      }
+      break;
+    }
+    case 'fiber': {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.012, 5, 10), mat(0xc9b46a));
+      coil.rotation.x = -Math.PI / 2;
+      coil.position.y = 0.012;
+      g.add(coil);
+      break;
+    }
+    case 'rope': {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.022, 6, 12), mat(0xa98653));
+      coil.rotation.x = -Math.PI / 2;
+      coil.position.y = 0.022;
+      g.add(coil);
+      break;
+    }
+    case 'axe_stone': {
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.38, 6), mat(0x7a5c39));
+      handle.rotation.z = Math.PI / 2 - 0.35;
+      handle.position.y = 0.03;
+      g.add(handle);
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.11, 0.03), mat(0x8b8578));
+      head.position.set(0.15, 0.09, 0);
+      head.rotation.z = -0.35;
+      g.add(head);
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.008, 5, 8), mat(0xa98653));
+      wrap.position.set(0.14, 0.06, 0);
+      wrap.rotation.y = Math.PI / 2;
+      g.add(wrap);
+      break;
+    }
+  }
+  return g;
+}
+
+/** Where the i-th visible unit of a stack sits (cloth-local offsets). */
+export function pilePlacement(itemId: ItemId, i: number): { x: number; y: number; z: number; rotY: number } {
+  if (itemId === 'log') {
+    // Two neat layers of logs.
+    if (i < 3) return { x: 0, y: 0, z: (i - 1) * 0.115, rotY: 0 };
+    return { x: 0, y: 0.095, z: (i - 3.5) * 0.115, rotY: 0 };
+  }
+  if (itemId === 'stick') {
+    return { x: 0, y: i * 0.012, z: (i % 3 - 1) * 0.045, rotY: (i * 37) % 10 * 0.06 - 0.3 };
+  }
+  // Loose cluster on a golden-angle spiral for everything else.
+  const r = 0.055 * Math.sqrt(i);
+  const a = i * 2.4;
+  return { x: Math.cos(a) * r, y: 0, z: Math.sin(a) * r, rotY: i * 1.7 };
+}

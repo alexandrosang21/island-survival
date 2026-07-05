@@ -17,6 +17,7 @@ export const STRINGS = {
     ['Shift', 'Τρέξιμο'],
     ['Space', 'Άλμα'],
     ['E / κλικ', 'Μάζεμα / χτύπημα'],
+    ['Tab', 'Σακίδιο (inventory/crafting)'],
     ['1-8', 'Χρήση αντικειμένου hotbar'],
     ['Esc', 'Παύση'],
     ['F3', 'Debug φυσικής (dev)'],
@@ -35,6 +36,9 @@ export const STRINGS = {
     stick: 'Κλαδί',
     stone: 'Πέτρα',
     berries: 'Μούρα',
+    fiber: 'Ίνες',
+    rope: 'Σχοινί',
+    axe_stone: 'Πέτρινο τσεκούρι',
   } satisfies Record<ItemId, string>,
 
   prompts: {
@@ -42,6 +46,13 @@ export const STRINGS = {
     rock: 'Σπάσε την πέτρα',
     bush: 'Μάζεψε από τον θάμνο',
     drink: 'Πιες νερό',
+    need: 'Χρειάζεσαι:',
+  },
+
+  backpack: {
+    craft: 'Φτιάξε:',
+    clickToReturn: 'κλικ: πίσω',
+    closeHint: 'Tab — κλείσιμο σακιδίου',
   },
 
   death: 'Λιποθύμησες... Ξυπνάς στην παραλία.',

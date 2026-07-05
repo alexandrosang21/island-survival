@@ -122,6 +122,7 @@ export class Hud {
   private promptText(target: InteractionTarget): string {
     if (!target) return '';
     if (target.kind === 'drink') return `E — ${STRINGS.prompts.drink}`;
+    if (target.missingItem) return `${STRINGS.prompts.need} ${STRINGS.items[target.missingItem]}`;
     const progress = target.hp > 1 ? ` (${target.hits}/${target.hp})` : '';
     return `E — ${STRINGS.prompts[target.objectKind]}${progress}`;
   }

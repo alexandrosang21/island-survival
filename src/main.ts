@@ -19,6 +19,7 @@ import { Vegetation } from './world/vegetation';
 import { PlayerController } from './player/controller';
 import { InteractionSystem } from './player/interaction';
 import { StatsSystem } from './survival/stats';
+import { BackpackView } from './ui/backpack';
 import { Hud } from './ui/hud';
 import { STRINGS } from './ui/strings';
 
@@ -76,6 +77,7 @@ async function main(): Promise<void> {
 
   const hud = new Hud(document.body, backend);
   const physicsDebug = new PhysicsDebugRenderer(scene, physicsWorld);
+  const backpack = new BackpackView(scene, terrain, player, input, bus);
 
   stats.onDeath = () => {
     player.teleport(new THREE.Vector3(...state.spawn));
@@ -97,6 +99,12 @@ async function main(): Promise<void> {
       hud.update(renderDt, dayNight.clockText, state, interaction.target);
 
       if (input.consumeKey('F3')) physicsDebug.toggle();
+      // Tab only toggles in-game or inside the Σακίδιο — not at the pause menu.
+      if (input.consumeKey('Tab') && (input.pointerLocked || backpack.isOpen)) {
+        backpack.toggle(camera);
+      }
+      if (backpack.isOpen && input.consumeKey('Escape')) backpack.close(true);
+      backpack.update(renderDt, camera);
 
       renderer.render(scene, camera);
     },
@@ -108,13 +116,15 @@ async function main(): Promise<void> {
   loop.addSystem(dayNight);
 
   // Pause is tied to pointer lock: Esc releases the lock → menu appears.
+  // Exception: the Σακίδιο needs a free cursor while the game keeps running.
   input.onLockChange = (locked) => {
+    if (!locked && backpack.isOpen) return;
     loop.paused = !locked;
     hud.setPaused(!locked);
   };
   hud.onResume = () => input.requestPointerLock();
   renderer.domElement.addEventListener('click', () => {
-    if (!input.pointerLocked) input.requestPointerLock();
+    if (!input.pointerLocked && !backpack.isOpen) input.requestPointerLock();
   });
 
   window.addEventListener('resize', () => {
@@ -128,6 +138,7 @@ async function main(): Promise<void> {
   hud.setPaused(true);
   loop.start();
   loadingEl.classList.add('hidden');
+  setTimeout(() => loadingEl.remove(), 600); // gone for good after the fade
 }
 
 main().catch((err) => {

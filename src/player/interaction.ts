@@ -12,14 +12,23 @@ import type { Input } from '../core/input';
 import type { Terrain } from '../world/terrain';
 import type { Vegetation, WorldObjectKind } from '../world/vegetation';
 import type { PlayerController } from './controller';
-import { HARVEST_RULES, ITEM_DEFS } from '../survival/items';
+import { HARVEST_RULES, ITEM_DEFS, type ItemId } from '../survival/items';
+import { hasItem } from '../survival/crafting';
 
 const REACH = 3.6;
 const HIT_COOLDOWN = 0.45;
 const DRINK_THIRST = 30;
 
 export type InteractionTarget =
-  | { kind: 'harvest'; objectKind: WorldObjectKind; objectId: string; hits: number; hp: number }
+  | {
+      kind: 'harvest';
+      objectKind: WorldObjectKind;
+      objectId: string;
+      hits: number;
+      hp: number;
+      /** Set when a required tool (e.g. axe for trees) is not in the inventory. */
+      missingItem?: ItemId;
+    }
   | { kind: 'drink' }
   | null;
 
@@ -42,6 +51,15 @@ export class InteractionSystem implements System {
   ) {}
 
   update(dt: number): void {
+    // Inert while the cursor is free (Σακίδιο / pause) — no targeting, no
+    // hotbar consumption, and stale key presses are dropped.
+    if (!this.input.pointerLocked) {
+      this.target = null;
+      this.input.consumeClick();
+      this.input.consumeKey('KeyE');
+      return;
+    }
+
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.target = this.findTarget();
 
@@ -50,9 +68,15 @@ export class InteractionSystem implements System {
     const keyPressed = this.input.consumeKey('KeyE');
     const pressed = clickPressed || keyPressed;
     if (pressed && this.cooldown === 0 && this.target) {
-      if (this.target.kind === 'harvest') this.harvest(this.target.objectId, this.target.objectKind);
-      else this.drink();
-      this.cooldown = HIT_COOLDOWN;
+      if (this.target.kind === 'harvest') {
+        if (!this.target.missingItem) {
+          this.harvest(this.target.objectId, this.target.objectKind);
+          this.cooldown = HIT_COOLDOWN;
+        }
+      } else {
+        this.drink();
+        this.cooldown = HIT_COOLDOWN;
+      }
     }
 
     this.consumeHotbarKeys();
@@ -73,12 +97,18 @@ export class InteractionSystem implements System {
     if (hit) {
       const obj = this.vegetation.objectByColliderHandle(hit.collider.handle);
       if (obj && !obj.removed) {
+        const rule = HARVEST_RULES[obj.kind];
+        const missing =
+          rule.requiresItem && !hasItem(this.bus.state, rule.requiresItem)
+            ? rule.requiresItem
+            : undefined;
         return {
           kind: 'harvest',
           objectKind: obj.kind,
           objectId: obj.id,
           hits: this.bus.state.world.objectDamage[obj.id] ?? 0,
-          hp: HARVEST_RULES[obj.kind].hp,
+          hp: rule.hp,
+          missingItem: missing,
         };
       }
     }

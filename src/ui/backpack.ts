@@ -1,0 +1,440 @@
+/**
+ * «Το Σακίδιο» — the game's signature inventory/crafting UI (PLAN Phase 2).
+ *
+ * Tab spreads the backpack as a cloth on the ground in front of the player,
+ * inside the MAIN scene (diegetic — no separate overlay renderer). Pointer
+ * lock is released so a real cursor can pick the 3D item piles:
+ *   - click a pile        → one unit glides into the crafting circle
+ *   - click a center item → it glides back to its pile
+ *   - exact recipe match  → a gear appears; clicking it crafts
+ *   - partial match       → ghost silhouettes hint the missing ingredients
+ *
+ * The cloth is a VIEW of GameState.inventory: placing items in the center
+ * changes nothing in the state — only CRAFT mutates it (action bus).
+ */
+import * as THREE from 'three';
+import type { ActionBus } from '../core/actions';
+import type { Input } from '../core/input';
+import type { Terrain } from '../world/terrain';
+import type { PlayerController } from '../player/controller';
+import type { ItemId } from '../survival/items';
+import { matchRecipe, findHint, type Recipe } from '../survival/crafting';
+import { buildItemUnit, pilePlacement } from './itemMeshes';
+import { STRINGS } from './strings';
+
+interface Tween {
+  t: number;
+  dur: number;
+  apply: (k: number) => void;
+  onDone?: () => void;
+}
+
+interface Pick {
+  type: 'stack' | 'center' | 'gear';
+  itemId?: ItemId;
+}
+
+const CLOTH_W = 1.7;
+const CLOTH_H = 1.3;
+const CLOTH_DISTANCE = 1.7;
+const MAX_VISIBLE_UNITS = 6;
+const MAX_CENTER_ITEMS = 6;
+const CENTER_RADIUS = 0.16;
+
+/** Pile anchor points around the cloth edge, leaving the center free. */
+const ANCHORS: Array<[number, number]> = [
+  [-0.58, -0.4], [-0.2, -0.45], [0.2, -0.45], [0.58, -0.4],
+  [-0.58, 0.4], [-0.2, 0.45], [0.2, 0.45], [0.58, 0.4],
+];
+
+const easeOut = (k: number) => 1 - (1 - k) ** 3;
+
+export class BackpackView {
+  isOpen = false;
+
+  private root = new THREE.Group();
+  private itemsGroup = new THREE.Group();
+  private centerGroup = new THREE.Group();
+  private ghostGroup = new THREE.Group();
+  private gear: THREE.Group;
+  private stacks = new Map<ItemId, THREE.Group>();
+  private anchorIndex = new Map<ItemId, number>();
+  private centerUnits: Array<{ itemId: ItemId; mesh: THREE.Group }> = [];
+  private matched: Recipe | null = null;
+  private tweens: Tween[] = [];
+  private savedPitch = 0;
+  private raycaster = new THREE.Raycaster();
+  private pointerNdc = new THREE.Vector2();
+  private tooltip: HTMLElement;
+  private hovered: THREE.Group | null = null;
+  private ghostMat = new THREE.MeshStandardMaterial({
+    color: 0xdddddd,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+
+  constructor(
+    private scene: THREE.Scene,
+    private terrain: Terrain,
+    private player: PlayerController,
+    private input: Input,
+    private bus: ActionBus,
+  ) {
+    this.root.add(this.buildCloth(), this.itemsGroup, this.centerGroup, this.ghostGroup);
+
+    this.gear = this.buildGear();
+    this.gear.visible = false;
+    this.root.add(this.gear);
+
+    const light = new THREE.PointLight(0xffdcae, 8, 5);
+    light.position.set(0, 1.1, 0.3);
+    this.root.add(light);
+
+    this.tooltip = document.createElement('div');
+    this.tooltip.id = 'bp-tooltip';
+    document.body.appendChild(this.tooltip);
+  }
+
+  toggle(camera: THREE.PerspectiveCamera): void {
+    if (this.isOpen) this.close(true);
+    else this.open(camera);
+  }
+
+  open(camera: THREE.PerspectiveCamera): void {
+    if (this.isOpen) return;
+    this.isOpen = true;
+
+    // Lay the cloth on the ground in front of the player.
+    const [px, , pz] = this.bus.state.player.pos;
+    const yaw = this.player.yaw;
+    const cx = px - Math.sin(yaw) * CLOTH_DISTANCE;
+    const cz = pz - Math.cos(yaw) * CLOTH_DISTANCE;
+    let ground = this.terrain.heightAt(cx, cz);
+    for (const [dx, dz] of [[-0.7, -0.5], [0.7, -0.5], [-0.7, 0.5], [0.7, 0.5]]) {
+      ground = Math.max(ground, this.terrain.heightAt(cx + dx, cz + dz));
+    }
+    this.root.position.set(cx, ground + 0.03, cz);
+    this.root.rotation.y = yaw;
+    this.scene.add(this.root);
+
+    this.clearCenter();
+    this.rebuildStacks();
+    this.refreshCraftState();
+
+    document.exitPointerLock();
+
+    // Ease the view down toward the cloth; restore on close.
+    this.savedPitch = this.player.pitch;
+    const targetPitch = -Math.atan2(camera.position.y - this.root.position.y, CLOTH_DISTANCE);
+    this.tweenPitch(targetPitch);
+
+    this.root.scale.setScalar(0.85);
+    this.tweens.push({
+      t: 0, dur: 0.25,
+      apply: (k) => this.root.scale.setScalar(0.85 + 0.15 * k),
+    });
+  }
+
+  close(relock: boolean): void {
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.scene.remove(this.root);
+    this.tooltip.style.display = 'none';
+    this.setHovered(null);
+    this.tweenPitch(this.savedPitch);
+    if (relock) this.input.requestPointerLock();
+  }
+
+  /** Called every render frame (tweens run even while closed, for the pitch ease-back). */
+  update(renderDt: number, camera: THREE.PerspectiveCamera): void {
+    for (let i = this.tweens.length - 1; i >= 0; i--) {
+      const tw = this.tweens[i];
+      tw.t += renderDt;
+      const k = Math.min(1, tw.t / tw.dur);
+      tw.apply(easeOut(k));
+      if (k >= 1) {
+        this.tweens.splice(i, 1);
+        tw.onDone?.();
+      }
+    }
+    if (!this.isOpen) return;
+
+    this.gear.rotation.y += renderDt * 0.9;
+
+    const pick = this.raycastCursor(camera);
+    this.updateTooltip(pick);
+
+    if (this.input.consumeUnlockedClick() && pick) {
+      if (pick.obj.userData.pick.type === 'stack') this.moveToCenter(pick.obj.userData.pick.itemId);
+      else if (pick.obj.userData.pick.type === 'center') this.returnFromCenter(pick.obj);
+      else if (pick.obj.userData.pick.type === 'gear') this.craft();
+    }
+  }
+
+  // ---------- interaction ----------
+
+  private raycastCursor(camera: THREE.PerspectiveCamera): { obj: THREE.Group } | null {
+    this.pointerNdc.set(
+      (this.input.cursorX / window.innerWidth) * 2 - 1,
+      -(this.input.cursorY / window.innerHeight) * 2 + 1,
+    );
+    this.raycaster.setFromCamera(this.pointerNdc, camera);
+    const hits = this.raycaster.intersectObject(this.root, true);
+    for (const hit of hits) {
+      let node: THREE.Object3D | null = hit.object;
+      while (node && node !== this.root) {
+        if ((node.userData.pick as Pick | undefined)) {
+          this.setHovered(node as THREE.Group);
+          return { obj: node as THREE.Group };
+        }
+        node = node.parent;
+      }
+    }
+    this.setHovered(null);
+    return null;
+  }
+
+  private setHovered(obj: THREE.Group | null): void {
+    if (this.hovered === obj) return;
+    if (this.hovered) this.hovered.scale.setScalar(1);
+    this.hovered = obj;
+    if (obj) obj.scale.setScalar(1.09);
+  }
+
+  private updateTooltip(pick: { obj: THREE.Group } | null): void {
+    if (!pick) {
+      this.tooltip.style.display = 'none';
+      return;
+    }
+    const data = pick.obj.userData.pick as Pick;
+    let text = '';
+    if (data.type === 'stack' && data.itemId) {
+      text = `${STRINGS.items[data.itemId]} ×${this.availableCount(data.itemId)}`;
+    } else if (data.type === 'center' && data.itemId) {
+      text = `${STRINGS.items[data.itemId]} — ${STRINGS.backpack.clickToReturn}`;
+    } else if (data.type === 'gear' && this.matched) {
+      text = `${STRINGS.backpack.craft} ${STRINGS.items[this.matched.result.itemId]}`;
+    }
+    this.tooltip.textContent = text;
+    this.tooltip.style.display = 'block';
+    this.tooltip.style.left = `${this.input.cursorX + 14}px`;
+    this.tooltip.style.top = `${this.input.cursorY + 12}px`;
+  }
+
+  private moveToCenter(itemId: ItemId | undefined): void {
+    if (!itemId || this.centerUnits.length >= MAX_CENTER_ITEMS) return;
+    if (this.availableCount(itemId) <= 0) return;
+
+    const stack = this.stacks.get(itemId);
+    const unit = buildItemUnit(itemId);
+    unit.userData.pick = { type: 'center', itemId } satisfies Pick;
+    unit.position.copy(stack ? stack.position : new THREE.Vector3());
+    unit.position.y += 0.05;
+    this.centerGroup.add(unit);
+    this.centerUnits.push({ itemId, mesh: unit });
+
+    this.rebuildStacks();
+    this.layoutCenter();
+    this.refreshCraftState();
+  }
+
+  private returnFromCenter(mesh: THREE.Group): void {
+    const idx = this.centerUnits.findIndex((u) => u.mesh === mesh);
+    if (idx === -1) return;
+    const { itemId } = this.centerUnits[idx];
+    this.centerUnits.splice(idx, 1);
+    delete mesh.userData.pick; // no longer clickable mid-flight
+
+    const anchor = ANCHORS[this.anchorIndex.get(itemId) ?? 0];
+    this.tweenPos(mesh, new THREE.Vector3(anchor[0], 0.02, anchor[1]), 0.3, () => {
+      this.centerGroup.remove(mesh);
+      this.rebuildStacks();
+    });
+    this.layoutCenter();
+    this.refreshCraftState();
+  }
+
+  private craft(): void {
+    const recipe = this.matched;
+    if (!recipe) return;
+    this.bus.dispatch({ type: 'CRAFT', recipeId: recipe.id });
+
+    // Ingredients shrink away, the result pops in the circle, then joins its pile.
+    for (const { mesh } of this.centerUnits) {
+      this.tweens.push({
+        t: 0, dur: 0.22,
+        apply: (k) => mesh.scale.setScalar(1 - k),
+        onDone: () => this.centerGroup.remove(mesh),
+      });
+    }
+    this.centerUnits = [];
+    this.rebuildStacks();
+    this.refreshCraftState();
+
+    const result = buildItemUnit(recipe.result.itemId);
+    result.position.set(0, 0.05, 0);
+    result.scale.setScalar(0.01);
+    this.centerGroup.add(result);
+    this.tweens.push({
+      t: 0, dur: 0.35,
+      apply: (k) => result.scale.setScalar(0.01 + 1.14 * k - 0.15 * k * k),
+    });
+    this.tweens.push({
+      t: 0, dur: 1.1,
+      apply: () => {},
+      onDone: () => {
+        this.centerGroup.remove(result);
+        this.rebuildStacks();
+      },
+    });
+  }
+
+  // ---------- view building ----------
+
+  /** Units of an item still on its pile (inventory minus what sits in the center). */
+  private availableCount(itemId: ItemId): number {
+    let count = 0;
+    for (const slot of this.bus.state.inventory) if (slot.itemId === itemId) count += slot.count;
+    for (const u of this.centerUnits) if (u.itemId === itemId) count--;
+    return count;
+  }
+
+  private rebuildStacks(): void {
+    for (const g of this.stacks.values()) this.itemsGroup.remove(g);
+    this.stacks.clear();
+    if (this.hovered && !this.centerUnits.some((u) => u.mesh === this.hovered)) this.setHovered(null);
+
+    const seen: ItemId[] = [];
+    for (const slot of this.bus.state.inventory) {
+      if (!seen.includes(slot.itemId)) seen.push(slot.itemId);
+    }
+    for (const itemId of seen) {
+      if (!this.anchorIndex.has(itemId)) this.anchorIndex.set(itemId, this.anchorIndex.size % ANCHORS.length);
+      const count = this.availableCount(itemId);
+      if (count <= 0) continue;
+      const [ax, az] = ANCHORS[this.anchorIndex.get(itemId)!];
+      const group = new THREE.Group();
+      group.userData.pick = { type: 'stack', itemId } satisfies Pick;
+      group.position.set(ax, 0.02, az);
+      for (let i = 0; i < Math.min(count, MAX_VISIBLE_UNITS); i++) {
+        const unit = buildItemUnit(itemId);
+        const p = pilePlacement(itemId, i);
+        unit.position.set(p.x, p.y, p.z);
+        unit.rotation.y = p.rotY;
+        group.add(unit);
+      }
+      this.itemsGroup.add(group);
+      this.stacks.set(itemId, group);
+    }
+  }
+
+  private layoutCenter(): void {
+    this.centerUnits.forEach(({ mesh }, i) => {
+      const a = (i / MAX_CENTER_ITEMS) * Math.PI * 2 - Math.PI / 2;
+      const target = new THREE.Vector3(
+        Math.cos(a) * CENTER_RADIUS * (this.centerUnits.length > 1 ? 1 : 0),
+        0.02,
+        Math.sin(a) * CENTER_RADIUS * (this.centerUnits.length > 1 ? 1 : 0),
+      );
+      this.tweenPos(mesh, target, 0.3);
+    });
+  }
+
+  private refreshCraftState(): void {
+    const ids = this.centerUnits.map((u) => u.itemId);
+    this.matched = matchRecipe(ids);
+    this.gear.visible = this.matched !== null;
+
+    this.ghostGroup.clear();
+    if (!this.matched) {
+      const hint = findHint(ids);
+      if (hint) {
+        hint.missing.slice(0, MAX_CENTER_ITEMS - ids.length).forEach((itemId, j) => {
+          const ghost = buildItemUnit(itemId);
+          ghost.traverse((n) => {
+            if (n instanceof THREE.Mesh) n.material = this.ghostMat;
+          });
+          const i = ids.length + j;
+          const a = (i / MAX_CENTER_ITEMS) * Math.PI * 2 - Math.PI / 2;
+          ghost.position.set(Math.cos(a) * CENTER_RADIUS, 0.02, Math.sin(a) * CENTER_RADIUS);
+          this.ghostGroup.add(ghost);
+        });
+      }
+    }
+  }
+
+  private buildCloth(): THREE.Group {
+    const cloth = new THREE.Group();
+
+    const geo = new THREE.PlaneGeometry(CLOTH_W, CLOTH_H, 12, 9);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      // Slight rumple so it reads as fabric, not a board (cosmetic randomness).
+      pos.setY(i, Math.random() * 0.012);
+    }
+    geo.computeVertexNormals();
+    const base = new THREE.Mesh(
+      geo,
+      new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 1, side: THREE.DoubleSide }),
+    );
+    base.receiveShadow = true;
+    cloth.add(base);
+
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(CENTER_RADIUS + 0.045, CENTER_RADIUS + 0.06, 40),
+      new THREE.MeshStandardMaterial({ color: 0x3f2f1f, transparent: true, opacity: 0.85 }),
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.018;
+    cloth.add(ring);
+
+    return cloth;
+  }
+
+  private buildGear(): THREE.Group {
+    const g = new THREE.Group();
+    const metal = new THREE.MeshStandardMaterial({
+      color: 0xc9a227,
+      roughness: 0.4,
+      metalness: 0.6,
+      emissive: 0x4a3a08,
+    });
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.024, 12), metal);
+    g.add(disc);
+    for (let i = 0; i < 8; i++) {
+      const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.022, 0.022), metal);
+      const a = (i / 8) * Math.PI * 2;
+      tooth.position.set(Math.cos(a) * 0.068, 0, Math.sin(a) * 0.068);
+      tooth.rotation.y = -a;
+      g.add(tooth);
+    }
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 8),
+      new THREE.MeshStandardMaterial({ color: 0x3a2f10, roughness: 0.6 }));
+    g.add(hub);
+    g.position.set(0, 0.06, CENTER_RADIUS + 0.19);
+    g.userData.pick = { type: 'gear' } satisfies Pick;
+    return g;
+  }
+
+  // ---------- tween helpers ----------
+
+  private tweenPos(obj: THREE.Object3D, to: THREE.Vector3, dur: number, onDone?: () => void): void {
+    const from = obj.position.clone();
+    this.tweens.push({ t: 0, dur, apply: (k) => obj.position.lerpVectors(from, to, k), onDone });
+  }
+
+  private tweenPitch(to: number): void {
+    const from = this.player.pitch;
+    this.tweens.push({ t: 0, dur: 0.35, apply: (k) => (this.player.pitch = from + (to - from) * k) });
+  }
+
+  private clearCenter(): void {
+    this.centerGroup.clear();
+    this.centerUnits = [];
+    this.matched = null;
+    this.gear.visible = false;
+    this.ghostGroup.clear();
+  }
+}

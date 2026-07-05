@@ -7,6 +7,7 @@
 import type { GameState } from './GameState';
 import { INVENTORY_SLOTS } from './GameState';
 import { ITEM_DEFS, type ItemId } from '../survival/items';
+import { RECIPES, countItem } from '../survival/crafting';
 
 export type Action =
   | { type: 'REMOVE_WORLD_OBJECT'; objectId: string }
@@ -17,6 +18,7 @@ export type Action =
   | { type: 'REMOVE_ITEM'; itemId: ItemId; count: number }
   | { type: 'MODIFY_STATS'; health?: number; hunger?: number; thirst?: number; energy?: number }
   | { type: 'STATS_TICK'; dt: number; sprinting: boolean }
+  | { type: 'CRAFT'; recipeId: string }
   | { type: 'RESPAWN' };
 
 /** Real seconds per full in-game day (PLAN.md: 20 minutes). */
@@ -120,6 +122,20 @@ export function applyAction(state: GameState, action: Action): void {
         healthDelta = HEALTH_REGEN * dt;
       }
       s.health = clamp01to100(s.health + healthDelta);
+      break;
+    }
+
+    case 'CRAFT': {
+      const recipe = RECIPES.find((r) => r.id === action.recipeId);
+      if (!recipe) break;
+      // Validate first — a stale/duplicated action must not half-apply.
+      for (const ing of recipe.ingredients) {
+        if (countItem(state, ing.itemId) < ing.count) return;
+      }
+      for (const ing of recipe.ingredients) {
+        applyAction(state, { type: 'REMOVE_ITEM', itemId: ing.itemId, count: ing.count });
+      }
+      applyAction(state, { type: 'ADD_ITEM', itemId: recipe.result.itemId, count: recipe.result.count });
       break;
     }
 

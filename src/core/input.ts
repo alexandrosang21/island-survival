@@ -7,21 +7,29 @@ export class Input {
   private mouseDX = 0;
   private mouseDY = 0;
   private clicked = false;
+  private clickedUnlocked = false;
+  /** Cursor position in client px — used by the Σακίδιο's hover raycast. */
+  cursorX = 0;
+  cursorY = 0;
   pointerLocked = false;
   onLockChange: ((locked: boolean) => void) | null = null;
 
   constructor(private lockTarget: HTMLElement) {
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'F3') e.preventDefault();
+      if (e.code === 'F3' || e.code === 'Tab') e.preventDefault();
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => this.keys.clear());
 
     document.addEventListener('mousedown', (e) => {
-      if (this.pointerLocked && e.button === 0) this.clicked = true;
+      if (e.button !== 0) return;
+      if (this.pointerLocked) this.clicked = true;
+      else this.clickedUnlocked = true;
     });
     document.addEventListener('mousemove', (e) => {
+      this.cursorX = e.clientX;
+      this.cursorY = e.clientY;
       if (!this.pointerLocked) return;
       this.mouseDX += e.movementX;
       this.mouseDY += e.movementY;
@@ -53,6 +61,13 @@ export class Input {
   consumeClick(): boolean {
     const c = this.clicked;
     this.clicked = false;
+    return c;
+  }
+
+  /** One-shot left-click check for UNLOCKED cursor mode (Σακίδιο). */
+  consumeUnlockedClick(): boolean {
+    const c = this.clickedUnlocked;
+    this.clickedUnlocked = false;
     return c;
   }
 
