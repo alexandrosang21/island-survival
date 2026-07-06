@@ -30,7 +30,9 @@ export type PlacedObjectType =
   | 'wall'
   | 'wall_door'
   | 'wall_window'
-  | 'roof';
+  | 'roof'
+  | 'chest'
+  | 'bed';
 
 export interface PlacedObject {
   id: string;
@@ -48,6 +50,10 @@ export interface WorldState {
   placedObjects: PlacedObject[];
   /** Monotonic counter so placed-object IDs stay unique across removals. */
   nextPlacedId: number;
+  /** Open/closed state per wall_door ID (absent = closed). */
+  doorOpen: Record<string, boolean>;
+  /** Chest contents per chest ID. */
+  containers: Record<string, InventorySlot[]>;
 }
 
 export interface GameState {
@@ -67,6 +73,7 @@ export interface GameState {
 }
 
 export const INVENTORY_SLOTS = 8;
+export const CONTAINER_SLOTS = 12;
 
 export function createInitialState(seed: number): GameState {
   return {
@@ -78,7 +85,14 @@ export function createInitialState(seed: number): GameState {
     spawn: [0, 5, 0],
     survival: { health: 100, hunger: 90, thirst: 85, energy: 100 },
     inventory: [],
-    world: { removedObjectIds: [], objectDamage: {}, placedObjects: [], nextPlacedId: 1 },
+    world: {
+      removedObjectIds: [],
+      objectDamage: {},
+      placedObjects: [],
+      nextPlacedId: 1,
+      doorOpen: {},
+      containers: {},
+    },
   };
 }
 

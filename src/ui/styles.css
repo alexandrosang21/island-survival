@@ -331,6 +331,69 @@
   opacity: 0.55;
 }
 
+#chest-panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 16px 20px;
+  border-radius: 10px;
+  background: rgba(8, 14, 22, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-family: system-ui, sans-serif;
+  min-width: 440px;
+  z-index: 6;
+}
+
+#chest-panel.hidden {
+  display: none;
+}
+
+.chest-cols {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+.chest-col h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+}
+
+.chest-col h3 small {
+  opacity: 0.5;
+  font-weight: 400;
+}
+
+.chest-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 5px;
+  font-size: 13.5px;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.05);
+  margin-bottom: 3px;
+}
+
+.chest-row:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.chest-empty {
+  font-size: 12.5px;
+  opacity: 0.45;
+  padding: 4px 8px;
+}
+
+#chest-panel .menu-hint {
+  margin-top: 10px;
+  font-size: 11px;
+  opacity: 0.55;
+}
+
 #sleep-fade {
   position: absolute;
   inset: 0;

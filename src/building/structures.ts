@@ -1,21 +1,32 @@
 /**
- * Placed structures (campfires for now): builds meshes from
- * GameState.world.placedObjects, keeps Rapier colliders + a handle→id map
- * for interaction raycasts, and animates flames/light flicker per frame.
- * Reacts to PLACE_OBJECT via the action bus — never mutates state itself.
+ * Placed structures: builds meshes + colliders from GameState.world
+ * .placedObjects, keeps a handle→id map for interaction raycasts, and
+ * reacts to actions (PLACE_OBJECT/BUILD add, DEMOLISH remove, TOGGLE_DOOR
+ * swings the leaf and toggles its collider). Never mutates state itself.
  */
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ActionBus } from '../core/actions';
-import type { PlacedObject } from '../core/GameState';
+import type { PlacedObject, PlacedObjectType } from '../core/GameState';
 import { buildPieceMesh, PIECE_COLLIDERS, type BuildType } from './pieces';
 
-interface CampfireInstance {
+const DOOR_OPEN_ANGLE = -1.9; // ~110°, swings inward
+
+interface DoorParts {
+  leaf: THREE.Object3D;
+  colliderHandle: number | null;
+  targetAngle: number;
+}
+
+interface StructureInstance {
   id: string;
+  type: PlacedObjectType;
   pos: THREE.Vector3;
-  flames: THREE.Mesh[];
-  light: THREE.PointLight;
-  flickerSeed: number;
+  group: THREE.Group;
+  colliderHandles: number[];
+  door?: DoorParts;
+  fire?: { flames: THREE.Mesh[]; light: THREE.PointLight; flickerSeed: number };
+  rotY: number;
 }
 
 /**
@@ -66,59 +77,135 @@ export function buildCampfireMesh(ghost = false): THREE.Group {
   return g;
 }
 
+/** The swinging door leaf, hinged on the left jamb of a wall_door. */
+function buildDoorLeaf(): THREE.Group {
+  const hinge = new THREE.Group();
+  hinge.position.set(-0.5, 0, 0);
+  const plankMat = new THREE.MeshStandardMaterial({ color: 0x7a5535, roughness: 1, flatShading: true });
+  const leafMesh = new THREE.Mesh(new THREE.BoxGeometry(0.96, 2.05, 0.07), plankMat);
+  leafMesh.position.set(0.48, 1.075, 0);
+  leafMesh.castShadow = true;
+  const handle = new THREE.Mesh(
+    new THREE.SphereGeometry(0.045, 6, 5),
+    new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.5 }),
+  );
+  handle.position.set(0.82, 1.05, 0.08);
+  hinge.add(leafMesh, handle);
+  hinge.name = 'door-leaf';
+  return hinge;
+}
+
 export class Structures {
   readonly group = new THREE.Group();
-  private fires: CampfireInstance[] = [];
+  private structures = new Map<string, StructureInstance>();
   private handleToId = new Map<number, string>();
   private time = 0;
 
   constructor(
     private rapier: typeof RAPIER,
     private physicsWorld: RAPIER.World,
-    bus: ActionBus,
+    private bus: ActionBus,
   ) {
     for (const obj of bus.state.world.placedObjects) this.add(obj);
-    // BUILD applies PLACE_OBJECT inside the reducer, so listen for both.
     bus.subscribe((action, state) => {
       if (action.type === 'PLACE_OBJECT' || action.type === 'BUILD') {
         const newest = state.world.placedObjects[state.world.placedObjects.length - 1];
-        if (newest) this.add(newest);
+        if (newest && !this.structures.has(newest.id)) this.add(newest);
+      } else if (action.type === 'TOGGLE_DOOR') {
+        this.applyDoorState(action.objectId);
+      } else if (action.type === 'DEMOLISH') {
+        // The reducer may refuse (unknown id, non-empty chest) — only tear
+        // down visuals when the object is really gone from the state.
+        if (!state.world.placedObjects.some((o) => o.id === action.objectId)) {
+          this.remove(action.objectId);
+        }
       }
     });
   }
 
-  /** ID of the structure a raycast hit, or undefined. */
   structureIdByColliderHandle(handle: number): string | undefined {
     return this.handleToId.get(handle);
   }
 
-  /** Distance from (x, z) to the nearest campfire — sleep/fire-fear checks. */
-  nearestFireDistance(x: number, z: number): number {
+  typeOf(id: string): PlacedObjectType | undefined {
+    return this.structures.get(id)?.type;
+  }
+
+  /** Distance from (x, z) to the nearest structure of the given types. */
+  nearestDistance(x: number, z: number, types: PlacedObjectType[]): number {
     let best = Infinity;
-    for (const fire of this.fires) {
-      best = Math.min(best, Math.hypot(x - fire.pos.x, z - fire.pos.z));
+    for (const s of this.structures.values()) {
+      if (!types.includes(s.type)) continue;
+      best = Math.min(best, Math.hypot(x - s.pos.x, z - s.pos.z));
     }
     return best;
   }
 
-  /** Per render frame: fire flicker (cosmetic randomness is fine here). */
+  /** Per render frame: fire flicker + door swing animation. */
   updateVisual(dt: number): void {
     this.time += dt;
-    for (const fire of this.fires) {
-      const flicker =
-        Math.sin(this.time * 9 + fire.flickerSeed) * 0.5 + Math.sin(this.time * 23 + fire.flickerSeed * 2) * 0.5;
-      fire.light.intensity = 7 + flicker * 1.6;
-      for (const flame of fire.flames) {
-        flame.scale.setScalar(1 + flicker * 0.07);
+    for (const s of this.structures.values()) {
+      if (s.fire) {
+        const flicker =
+          Math.sin(this.time * 9 + s.fire.flickerSeed) * 0.5 +
+          Math.sin(this.time * 23 + s.fire.flickerSeed * 2) * 0.5;
+        s.fire.light.intensity = 7 + flicker * 1.6;
+        for (const flame of s.fire.flames) flame.scale.setScalar(1 + flicker * 0.07);
+      }
+      if (s.door) {
+        const diff = s.door.targetAngle - s.door.leaf.rotation.y;
+        if (Math.abs(diff) > 0.001) {
+          s.door.leaf.rotation.y += diff * Math.min(1, dt * 7);
+        }
       }
     }
   }
 
   private add(obj: PlacedObject): void {
-    if (obj.type !== 'campfire') {
-      this.addPiece(obj);
-      return;
+    if (obj.type === 'campfire') this.addCampfire(obj);
+    else this.addPiece(obj);
+    // Restore persisted door state (instant, no swing animation on load).
+    const inst = this.structures.get(obj.id);
+    if (inst?.door && this.bus.state.world.doorOpen[obj.id]) {
+      this.applyDoorState(obj.id);
+      inst.door.leaf.rotation.y = inst.door.targetAngle;
     }
+  }
+
+  private remove(id: string): void {
+    const inst = this.structures.get(id);
+    if (!inst) return;
+    this.group.remove(inst.group);
+    const handles = [...inst.colliderHandles];
+    if (inst.door?.colliderHandle !== null && inst.door?.colliderHandle !== undefined) {
+      handles.push(inst.door.colliderHandle);
+    }
+    for (const handle of handles) {
+      const collider = this.physicsWorld.getCollider(handle);
+      if (collider) this.physicsWorld.removeCollider(collider, false);
+      this.handleToId.delete(handle);
+    }
+    this.structures.delete(id);
+  }
+
+  private applyDoorState(id: string): void {
+    const inst = this.structures.get(id);
+    if (!inst?.door) return;
+    const open = !!this.bus.state.world.doorOpen[id];
+    inst.door.targetAngle = open ? DOOR_OPEN_ANGLE : 0;
+    if (open && inst.door.colliderHandle !== null) {
+      const collider = this.physicsWorld.getCollider(inst.door.colliderHandle);
+      if (collider) this.physicsWorld.removeCollider(collider, false);
+      this.handleToId.delete(inst.door.colliderHandle);
+      inst.door.colliderHandle = null;
+    } else if (!open && inst.door.colliderHandle === null) {
+      inst.door.colliderHandle = this.createBoxCollider(
+        inst, [0.5, 1.05, 0.05], [0, 1.05, 0],
+      );
+    }
+  }
+
+  private addCampfire(obj: PlacedObject): void {
     const mesh = buildCampfireMesh();
     mesh.position.set(obj.pos[0], obj.pos[1], obj.pos[2]);
     mesh.rotation.y = obj.rotY;
@@ -128,21 +215,28 @@ export class Structures {
     light.position.set(0, 0.9, 0);
     mesh.add(light);
 
-    const collider = this.physicsWorld.createCollider(
-      this.rapier.ColliderDesc.cylinder(0.2, 0.55).setTranslation(obj.pos[0], obj.pos[1] + 0.2, obj.pos[2]),
-    );
-    this.handleToId.set(collider.handle, obj.id);
-
-    this.fires.push({
+    const inst: StructureInstance = {
       id: obj.id,
+      type: 'campfire',
       pos: new THREE.Vector3(...obj.pos),
-      flames: mesh.children.filter((c): c is THREE.Mesh => c.name === 'flame'),
-      light,
-      flickerSeed: this.fires.length * 2.7,
-    });
+      group: mesh,
+      colliderHandles: [],
+      rotY: obj.rotY,
+      fire: {
+        flames: mesh.children.filter((c): c is THREE.Mesh => c.name === 'flame'),
+        light,
+        flickerSeed: this.structures.size * 2.7,
+      },
+    };
+    this.structures.set(obj.id, inst);
+    inst.colliderHandles.push(
+      this.createCollider(
+        obj.id,
+        this.rapier.ColliderDesc.cylinder(0.2, 0.55).setTranslation(obj.pos[0], obj.pos[1] + 0.2, obj.pos[2]),
+      ),
+    );
   }
 
-  /** Structural piece: mesh + one or more rotated cuboid colliders. */
   private addPiece(obj: PlacedObject): void {
     const type = obj.type as BuildType;
     const mesh = buildPieceMesh(type);
@@ -150,19 +244,52 @@ export class Structures {
     mesh.rotation.y = obj.rotY;
     this.group.add(mesh);
 
-    const sin = Math.sin(obj.rotY);
-    const cos = Math.cos(obj.rotY);
-    const rot = { x: 0, y: Math.sin(obj.rotY / 2), z: 0, w: Math.cos(obj.rotY / 2) };
+    const inst: StructureInstance = {
+      id: obj.id,
+      type: obj.type,
+      pos: new THREE.Vector3(...obj.pos),
+      group: mesh,
+      colliderHandles: [],
+      rotY: obj.rotY,
+    };
+    this.structures.set(obj.id, inst);
+
     for (const boxDef of PIECE_COLLIDERS[type]) {
-      const [ox, oy, oz] = boxDef.offset;
-      const wx = obj.pos[0] + ox * cos + oz * sin;
-      const wz = obj.pos[2] - ox * sin + oz * cos;
-      const collider = this.physicsWorld.createCollider(
-        this.rapier.ColliderDesc.cuboid(...boxDef.half)
-          .setTranslation(wx, obj.pos[1] + oy, wz)
-          .setRotation(rot),
-      );
-      this.handleToId.set(collider.handle, obj.id);
+      inst.colliderHandles.push(this.createBoxCollider(inst, boxDef.half, boxDef.offset));
     }
+
+    if (type === 'wall_door') {
+      const leaf = buildDoorLeaf();
+      mesh.add(leaf);
+      inst.door = {
+        leaf,
+        colliderHandle: this.createBoxCollider(inst, [0.5, 1.05, 0.05], [0, 1.05, 0]),
+        targetAngle: 0,
+      };
+    }
+  }
+
+  private createBoxCollider(
+    inst: StructureInstance,
+    half: [number, number, number] | readonly number[],
+    offset: [number, number, number] | readonly number[],
+  ): number {
+    const sin = Math.sin(inst.rotY);
+    const cos = Math.cos(inst.rotY);
+    const [ox, oy, oz] = offset;
+    const wx = inst.pos.x + ox * cos + oz * sin;
+    const wz = inst.pos.z - ox * sin + oz * cos;
+    return this.createCollider(
+      inst.id,
+      this.rapier.ColliderDesc.cuboid(half[0], half[1], half[2])
+        .setTranslation(wx, inst.pos.y + oy, wz)
+        .setRotation({ x: 0, y: Math.sin(inst.rotY / 2), z: 0, w: Math.cos(inst.rotY / 2) }),
+    );
+  }
+
+  private createCollider(id: string, desc: RAPIER.ColliderDesc): number {
+    const collider = this.physicsWorld.createCollider(desc);
+    this.handleToId.set(collider.handle, id);
+    return collider.handle;
   }
 }

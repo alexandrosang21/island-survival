@@ -4,11 +4,11 @@
  * directly. This is the seam where a future co-op server plugs in (PLAN.md
  * Phase 8): the same actions get serialized over the network unchanged.
  */
-import type { GameState, PlacedObjectType } from './GameState';
-import { INVENTORY_SLOTS, NIGHT_START } from './GameState';
+import type { GameState, InventorySlot, PlacedObjectType } from './GameState';
+import { CONTAINER_SLOTS, INVENTORY_SLOTS, NIGHT_START } from './GameState';
 import { ITEM_DEFS, type ItemId } from '../survival/items';
 import { RECIPES, canAfford, countItem } from '../survival/crafting';
-import { buildDefFor, type BuildType } from '../building/pieces';
+import { BUILD_DEFS, buildDefFor, type BuildType } from '../building/pieces';
 
 export type Action =
   | { type: 'REMOVE_WORLD_OBJECT'; objectId: string }
@@ -22,6 +22,11 @@ export type Action =
   | { type: 'CRAFT'; recipeId: string }
   | { type: 'PLACE_OBJECT'; objectType: PlacedObjectType; pos: [number, number, number]; rotY: number }
   | { type: 'BUILD'; buildType: BuildType; pos: [number, number, number]; rotY: number }
+  | { type: 'TOGGLE_DOOR'; objectId: string }
+  | { type: 'DEMOLISH'; objectId: string }
+  | { type: 'SET_SPAWN'; pos: [number, number, number] }
+  | { type: 'STORE_ITEM'; containerId: string; itemId: ItemId; count: number }
+  | { type: 'TAKE_ITEM'; containerId: string; itemId: ItemId; count: number }
   | { type: 'SLEEP' }
   | { type: 'RESPAWN' };
 
@@ -38,6 +43,39 @@ const HEALTH_REGEN = 0.6; // health/s when well fed & hydrated
 
 function clamp01to100(v: number): number {
   return Math.min(100, Math.max(0, v));
+}
+
+/** Stack `count` of an item into a slot list. Returns the un-fitted leftover. */
+function addToSlots(slots: InventorySlot[], itemId: ItemId, count: number, maxSlots: number): number {
+  const def = ITEM_DEFS[itemId];
+  let remaining = count;
+  for (const slot of slots) {
+    if (remaining <= 0) break;
+    if (slot.itemId !== itemId || slot.count >= def.stack) continue;
+    const take = Math.min(def.stack - slot.count, remaining);
+    slot.count += take;
+    remaining -= take;
+  }
+  while (remaining > 0 && slots.length < maxSlots) {
+    const take = Math.min(def.stack, remaining);
+    slots.push({ itemId, count: take });
+    remaining -= take;
+  }
+  return remaining;
+}
+
+/** Remove up to `count` of an item from a slot list. Returns how many were removed. */
+function removeFromSlots(slots: InventorySlot[], itemId: ItemId, count: number): number {
+  let remaining = count;
+  for (let i = slots.length - 1; i >= 0 && remaining > 0; i--) {
+    const slot = slots[i];
+    if (slot.itemId !== itemId) continue;
+    const take = Math.min(slot.count, remaining);
+    slot.count -= take;
+    remaining -= take;
+    if (slot.count === 0) slots.splice(i, 1);
+  }
+  return count - remaining;
 }
 
 export function applyAction(state: GameState, action: Action): void {
@@ -69,35 +107,56 @@ export function applyAction(state: GameState, action: Action): void {
       break;
     }
 
-    case 'ADD_ITEM': {
-      const def = ITEM_DEFS[action.itemId];
-      let remaining = action.count;
-      // Fill existing stacks first, then open new slots (inventory is capped;
-      // overflow is discarded for now — the Σακίδιο will surface this).
-      for (const slot of state.inventory) {
-        if (remaining <= 0) break;
-        if (slot.itemId !== action.itemId || slot.count >= def.stack) continue;
-        const take = Math.min(def.stack - slot.count, remaining);
-        slot.count += take;
-        remaining -= take;
-      }
-      while (remaining > 0 && state.inventory.length < INVENTORY_SLOTS) {
-        const take = Math.min(def.stack, remaining);
-        state.inventory.push({ itemId: action.itemId, count: take });
-        remaining -= take;
-      }
+    case 'ADD_ITEM':
+      // Overflow beyond the slot cap is discarded for now (the Σακίδιο will surface this).
+      addToSlots(state.inventory, action.itemId, action.count, INVENTORY_SLOTS);
+      break;
+
+    case 'REMOVE_ITEM':
+      removeFromSlots(state.inventory, action.itemId, action.count);
+      break;
+
+    case 'STORE_ITEM': {
+      const container = (state.world.containers[action.containerId] ??= []);
+      const moved = removeFromSlots(state.inventory, action.itemId, action.count);
+      const leftover = addToSlots(container, action.itemId, moved, CONTAINER_SLOTS);
+      if (leftover > 0) addToSlots(state.inventory, action.itemId, leftover, INVENTORY_SLOTS);
       break;
     }
 
-    case 'REMOVE_ITEM': {
-      let remaining = action.count;
-      for (let i = state.inventory.length - 1; i >= 0 && remaining > 0; i--) {
-        const slot = state.inventory[i];
-        if (slot.itemId !== action.itemId) continue;
-        const take = Math.min(slot.count, remaining);
-        slot.count -= take;
-        remaining -= take;
-        if (slot.count === 0) state.inventory.splice(i, 1);
+    case 'TAKE_ITEM': {
+      const container = state.world.containers[action.containerId];
+      if (!container) break;
+      const moved = removeFromSlots(container, action.itemId, action.count);
+      const leftover = addToSlots(state.inventory, action.itemId, moved, INVENTORY_SLOTS);
+      if (leftover > 0) addToSlots(container, action.itemId, leftover, CONTAINER_SLOTS);
+      break;
+    }
+
+    case 'TOGGLE_DOOR':
+      state.world.doorOpen[action.objectId] = !state.world.doorOpen[action.objectId];
+      break;
+
+    case 'SET_SPAWN':
+      state.spawn = action.pos;
+      break;
+
+    case 'DEMOLISH': {
+      const idx = state.world.placedObjects.findIndex((o) => o.id === action.objectId);
+      if (idx === -1) break;
+      const obj = state.world.placedObjects[idx];
+      // A chest must be emptied first — its contents would be lost.
+      if (obj.type === 'chest' && (state.world.containers[obj.id]?.length ?? 0) > 0) return;
+      state.world.placedObjects.splice(idx, 1);
+      delete state.world.doorOpen[obj.id];
+      delete state.world.containers[obj.id];
+      // Refund half the build cost (campfires burn their kit — no refund).
+      const def = BUILD_DEFS.find((d) => d.type === obj.type);
+      if (def) {
+        for (const c of def.cost) {
+          const refund = Math.floor(c.count / 2);
+          if (refund > 0) addToSlots(state.inventory, c.itemId, refund, INVENTORY_SLOTS);
+        }
       }
       break;
     }

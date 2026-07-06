@@ -37,7 +37,12 @@ export type InteractionTarget =
     }
   | { kind: 'drink' }
   | { kind: 'fill' }
-  | { kind: 'campfire'; canBoil: boolean }
+  | { kind: 'campfire'; id: string; canBoil: boolean }
+  | { kind: 'door'; id: string; open: boolean }
+  | { kind: 'chest'; id: string }
+  | { kind: 'bed'; id: string }
+  /** Plain structural piece (wall/foundation/roof) — demolish only. */
+  | { kind: 'piece'; id: string }
   | null;
 
 export class InteractionSystem implements System {
@@ -48,6 +53,8 @@ export class InteractionSystem implements System {
 
   onNotify: ((text: string) => void) | null = null;
   onSleep: (() => void) | null = null;
+  /** E on a chest opens the transfer panel (set by main). */
+  onOpenChest: ((chestId: string) => void) | null = null;
   /** Hotbar key on a placeable item starts placement mode (set by main). */
   onPlaceRequest: ((kitItem: ItemId) => void) | null = null;
   /** Another system (placement) owns the E/click input right now. */
@@ -77,6 +84,7 @@ export class InteractionSystem implements System {
       this.input.consumeClick();
       this.input.consumeKey('KeyE');
       this.input.consumeKey('KeyR');
+      this.input.consumeKey('KeyX');
       return;
     }
 
@@ -85,7 +93,8 @@ export class InteractionSystem implements System {
 
     const [px, , pz] = this.bus.state.player.pos;
     this.canSleep =
-      isNight(this.bus.state) && this.structures.nearestFireDistance(px, pz) < SLEEP_FIRE_RADIUS;
+      isNight(this.bus.state) &&
+      this.structures.nearestDistance(px, pz, ['campfire', 'bed']) < SLEEP_FIRE_RADIUS;
 
     // Consume both every tick so neither stays queued while the other fires.
     const clickPressed = this.input.consumeClick();
@@ -100,7 +109,21 @@ export class InteractionSystem implements System {
       this.onSleep?.();
     }
 
+    if (this.input.consumeKey('KeyX') && this.cooldown === 0 && this.target) {
+      this.demolish(this.target);
+    }
+
     this.consumeHotbarKeys();
+  }
+
+  private demolish(target: NonNullable<InteractionTarget>): void {
+    if (!('id' in target)) return;
+    if (target.kind === 'chest' && (this.bus.state.world.containers[target.id]?.length ?? 0) > 0) {
+      this.onNotify?.(STRINGS.toasts.chestNotEmpty);
+      return;
+    }
+    this.bus.dispatch({ type: 'DEMOLISH', objectId: target.id });
+    this.cooldown = HIT_COOLDOWN;
   }
 
   private act(target: NonNullable<InteractionTarget>): void {
@@ -122,6 +145,20 @@ export class InteractionSystem implements System {
         this.bus.dispatch({ type: 'ADD_ITEM', itemId: 'container_boiled', count: 1 });
         this.onNotify?.(STRINGS.toasts.boiled);
         break;
+      case 'door':
+        this.bus.dispatch({ type: 'TOGGLE_DOOR', objectId: target.id });
+        break;
+      case 'chest':
+        this.onOpenChest?.(target.id);
+        break;
+      case 'bed': {
+        const [px, py, pz] = this.bus.state.player.pos;
+        this.bus.dispatch({ type: 'SET_SPAWN', pos: [px, py, pz] });
+        this.onNotify?.(STRINGS.toasts.spawnSet);
+        break;
+      }
+      case 'piece':
+        return; // nothing on E — X demolishes
     }
     this.cooldown = HIT_COOLDOWN;
   }
@@ -157,7 +194,18 @@ export class InteractionSystem implements System {
       }
       const structureId = this.structures.structureIdByColliderHandle(hit.collider.handle);
       if (structureId) {
-        return { kind: 'campfire', canBoil: hasItem(this.bus.state, 'container_water') };
+        switch (this.structures.typeOf(structureId)) {
+          case 'campfire':
+            return { kind: 'campfire', id: structureId, canBoil: hasItem(this.bus.state, 'container_water') };
+          case 'wall_door':
+            return { kind: 'door', id: structureId, open: !!this.bus.state.world.doorOpen[structureId] };
+          case 'chest':
+            return { kind: 'chest', id: structureId };
+          case 'bed':
+            return { kind: 'bed', id: structureId };
+          default:
+            return { kind: 'piece', id: structureId };
+        }
       }
     }
 

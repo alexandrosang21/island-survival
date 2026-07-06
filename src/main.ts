@@ -22,6 +22,7 @@ import { StatsSystem } from './survival/stats';
 import { Structures } from './building/structures';
 import { PlacementSystem } from './building/placement';
 import { BackpackView } from './ui/backpack';
+import { ChestPanel } from './ui/chestPanel';
 import { Hud } from './ui/hud';
 import { STRINGS } from './ui/strings';
 
@@ -86,6 +87,8 @@ async function main(): Promise<void> {
   const hud = new Hud(document.body, backend);
   const physicsDebug = new PhysicsDebugRenderer(scene, physicsWorld);
   const backpack = new BackpackView(scene, terrain, player, input, bus);
+  const chestPanel = new ChestPanel(bus);
+  chestPanel.onClose = () => input.requestPointerLock();
 
   stats.onDeath = () => {
     player.teleport(new THREE.Vector3(...state.spawn));
@@ -93,6 +96,7 @@ async function main(): Promise<void> {
   };
   interaction.onNotify = (msg) => hud.showToast(msg);
   interaction.onPlaceRequest = (kit) => placement.begin(kit);
+  interaction.onOpenChest = (chestId) => chestPanel.open(chestId);
   interaction.isCaptured = () => placement.isBusy;
   interaction.onSleep = () => {
     hud.sleepFade();
@@ -124,6 +128,9 @@ async function main(): Promise<void> {
         backpack.toggle(camera);
       }
       if (backpack.isOpen && input.consumeKey('Escape')) backpack.close(true);
+      if (chestPanel.isOpen && (input.consumeKey('Escape') || input.consumeKey('KeyE'))) {
+        chestPanel.close();
+      }
       backpack.update(renderDt, camera);
 
       renderer.render(scene, camera);
@@ -139,13 +146,15 @@ async function main(): Promise<void> {
   // Pause is tied to pointer lock: Esc releases the lock → menu appears.
   // Exception: the Σακίδιο needs a free cursor while the game keeps running.
   input.onLockChange = (locked) => {
-    if (!locked && backpack.isOpen) return;
+    if (!locked && (backpack.isOpen || chestPanel.isOpen)) return;
     loop.paused = !locked;
     hud.setPaused(!locked);
   };
   hud.onResume = () => input.requestPointerLock();
   renderer.domElement.addEventListener('click', () => {
-    if (!input.pointerLocked && !backpack.isOpen) input.requestPointerLock();
+    if (!input.pointerLocked && !backpack.isOpen && !chestPanel.isOpen) {
+      input.requestPointerLock();
+    }
   });
 
   window.addEventListener('resize', () => {

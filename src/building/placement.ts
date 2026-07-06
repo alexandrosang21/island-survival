@@ -206,7 +206,27 @@ export class PlacementSystem implements System {
         return this.wallGhost(tx, tz);
       case 'roof':
         return this.roofGhost(tx, tz);
+      case 'chest':
+      case 'bed':
+        return this.furnitureGhost(type, tx, tz);
     }
+  }
+
+  /** Chest/bed: sit on a foundation platform when one is underneath, else on flat ground. */
+  private furnitureGhost(type: 'chest' | 'bed', tx: number, tz: number): GhostTransform {
+    const rotY = this.player.yaw + (this.freeRotSteps % 4) * (Math.PI / 2);
+    const crowded = this.bus.state.world.placedObjects.some(
+      (o) => (o.type === 'chest' || o.type === 'bed' || o.type === 'campfire') &&
+        Math.hypot(o.pos[0] - tx, o.pos[2] - tz) < (type === 'bed' ? 1.4 : 0.9),
+    );
+    for (const f of this.foundations()) {
+      if (Math.hypot(tx - f.pos[0], tz - f.pos[2]) < GRID / 2) {
+        return { x: tx, y: f.pos[1] + FOUNDATION_TOP, z: tz, rotY, valid: !crowded };
+      }
+    }
+    const y = this.terrain.heightAt(tx, tz);
+    const valid = !crowded && y > MIN_HEIGHT && this.terrain.slopeAt(tx, tz) < MAX_SLOPE;
+    return { x: tx, y, z: tz, rotY, valid };
   }
 
   private foundationGhost(tx: number, tz: number): GhostTransform {

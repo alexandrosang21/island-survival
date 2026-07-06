@@ -6,7 +6,8 @@
 import * as THREE from 'three';
 import type { ItemId } from '../survival/items';
 
-export type BuildType = 'foundation' | 'wall' | 'wall_door' | 'wall_window' | 'roof';
+export type BuildType =
+  | 'foundation' | 'wall' | 'wall_door' | 'wall_window' | 'roof' | 'chest' | 'bed';
 
 export const GRID = 3; // foundation edge length
 export const FOUNDATION_TOP = 0.3;
@@ -23,6 +24,8 @@ export const BUILD_DEFS: BuildDef[] = [
   { type: 'wall_door', cost: [{ itemId: 'log', count: 3 }] },
   { type: 'wall_window', cost: [{ itemId: 'log', count: 3 }] },
   { type: 'roof', cost: [{ itemId: 'log', count: 3 }, { itemId: 'stick', count: 2 }] },
+  { type: 'chest', cost: [{ itemId: 'log', count: 2 }, { itemId: 'rope', count: 1 }] },
+  { type: 'bed', cost: [{ itemId: 'log', count: 2 }, { itemId: 'fiber', count: 4 }] },
 ];
 
 export function buildDefFor(type: BuildType): BuildDef {
@@ -50,6 +53,8 @@ export const PIECE_COLLIDERS: Record<BuildType, ColliderBox[]> = {
     { half: [0.525, 0.45, 0.09], offset: [0.975, 1.5, 0] },
   ],
   roof: [{ half: [1.6, 0.07, 1.6], offset: [0, 0.07, 0] }],
+  chest: [{ half: [0.45, 0.35, 0.3], offset: [0, 0.35, 0] }],
+  bed: [{ half: [0.55, 0.25, 1.05], offset: [0, 0.25, 0] }],
 };
 
 const WOOD = 0x8a6a42;
@@ -110,6 +115,24 @@ export function buildPieceMesh(type: BuildType): THREE.Group {
       g.add(box(3.2, 0.12, 3.2, 0, 0.08, 0));
       g.add(box(3.2, 0.14, 0.24, 0, -0.04, -1.1, WOOD_DARK));
       g.add(box(3.2, 0.14, 0.24, 0, -0.04, 1.1, WOOD_DARK));
+      break;
+    }
+    case 'chest': {
+      g.add(box(0.9, 0.5, 0.6, 0, 0.25, 0));
+      g.add(box(0.94, 0.14, 0.64, 0, 0.57, 0, WOOD_DARK)); // lid
+      g.add(box(0.06, 0.52, 0.62, -0.3, 0.26, 0, WOOD_DARK)); // bands
+      g.add(box(0.06, 0.52, 0.62, 0.3, 0.26, 0, WOOD_DARK));
+      g.add(box(0.1, 0.12, 0.05, 0, 0.42, 0.31, 0x3a3a3a)); // latch
+      break;
+    }
+    case 'bed': {
+      g.add(box(1.1, 0.18, 2.1, 0, 0.25, 0, WOOD_DARK)); // frame
+      for (const [x, z] of [[-0.5, -1.0], [0.5, -1.0], [-0.5, 1.0], [0.5, 1.0]]) {
+        g.add(box(0.12, 0.34, 0.12, x, 0.17, z, WOOD_DARK));
+      }
+      const mattress = box(1.0, 0.14, 1.95, 0, 0.41, 0, 0xc9bfa5);
+      g.add(mattress);
+      g.add(box(0.85, 0.12, 0.4, 0, 0.5, -0.75, 0xe8e0cc)); // pillow
       break;
     }
   }
