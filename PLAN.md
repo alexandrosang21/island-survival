@@ -36,8 +36,8 @@
 
 ## Φάση 3 — Building
 Στόχος: χτίζεις τη βάση σου.
-- [ ] **Placement system**: επιλογή blueprint → ghost preview (πράσινο=ok, κόκκινο=όχι), rotation (R), τοποθέτηση με click, κόστος σε resources — v0 υπάρχει ήδη για τη φωτιά (`src/building/placement.ts`), θέλει γενίκευση σε blueprints/rotation/snapping
-- [ ] **Δομικά**: foundation, τοίχος, τοίχος με πόρτα/παράθυρο, σκεπή, σκάλα — snapping μεταξύ τους (sockets)
+- [x] **Placement system**: μενού χτισίματος (B, επιλογή 1-5 με κόστη), ghost preview (πράσινο=ok, κόκκινο=άκυρο/χωρίς υλικά), rotation (R, σε ελεύθερο θεμέλιο), E/κλικ χτίζει (BUILD action με validation κόστους στον reducer), chain-building όσο φτάνουν τα υλικά — `src/building/placement.ts`
+- [x] **Δομικά**: foundation (4 κορμοί), τοίχος / με πόρτα / με παράθυρο (3 κορμοί), σκεπή (3 κορμοί + 2 κλαδιά) — socket snapping: θεμέλια ακμή-σε-ακμή, τοίχοι πάνω σε ακμές θεμελίων, σκεπή στο ύψος τοίχου — `src/building/pieces.ts`. ⚠️ Σκάλα: μαζί με πολυώροφα (stacking θεμελίων)
 - [ ] **Λειτουργικά**: πόρτα (ανοίγει), αποθήκη (κιβώτιο με δικό του inventory), κρεβάτι (respawn point + ύπνος), campfire upgrade, ξηραντήριο κρέατος
 - [ ] **Καταστροφή/επισκευή** κτισμάτων
 

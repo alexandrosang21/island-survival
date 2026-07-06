@@ -7,7 +7,8 @@
 import type { GameState, PlacedObjectType } from './GameState';
 import { INVENTORY_SLOTS, NIGHT_START } from './GameState';
 import { ITEM_DEFS, type ItemId } from '../survival/items';
-import { RECIPES, countItem } from '../survival/crafting';
+import { RECIPES, canAfford, countItem } from '../survival/crafting';
+import { buildDefFor, type BuildType } from '../building/pieces';
 
 export type Action =
   | { type: 'REMOVE_WORLD_OBJECT'; objectId: string }
@@ -20,6 +21,7 @@ export type Action =
   | { type: 'STATS_TICK'; dt: number; sprinting: boolean }
   | { type: 'CRAFT'; recipeId: string }
   | { type: 'PLACE_OBJECT'; objectType: PlacedObjectType; pos: [number, number, number]; rotY: number }
+  | { type: 'BUILD'; buildType: BuildType; pos: [number, number, number]; rotY: number }
   | { type: 'SLEEP' }
   | { type: 'RESPAWN' };
 
@@ -144,6 +146,19 @@ export function applyAction(state: GameState, action: Action): void {
     case 'PLACE_OBJECT': {
       const id = `${action.objectType}_p${state.world.nextPlacedId++}`;
       state.world.placedObjects.push({ id, type: action.objectType, pos: action.pos, rotY: action.rotY });
+      break;
+    }
+
+    case 'BUILD': {
+      // Validate cost first — a stale action must not half-apply.
+      const def = buildDefFor(action.buildType);
+      if (!canAfford(state, def.cost)) return;
+      for (const c of def.cost) {
+        applyAction(state, { type: 'REMOVE_ITEM', itemId: c.itemId, count: c.count });
+      }
+      applyAction(state, {
+        type: 'PLACE_OBJECT', objectType: action.buildType, pos: action.pos, rotY: action.rotY,
+      });
       break;
     }
 

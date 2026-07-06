@@ -93,7 +93,7 @@ async function main(): Promise<void> {
   };
   interaction.onNotify = (msg) => hud.showToast(msg);
   interaction.onPlaceRequest = (kit) => placement.begin(kit);
-  interaction.isCaptured = () => placement.active;
+  interaction.isCaptured = () => placement.isBusy;
   interaction.onSleep = () => {
     hud.sleepFade();
     hud.showToast(STRINGS.toasts.morning);
@@ -114,7 +114,7 @@ async function main(): Promise<void> {
       physicsDebug.update();
       hud.update(
         renderDt, dayNight.clockText, state, interaction.target,
-        interaction.canSleep, placement.active,
+        interaction.canSleep, placement.hudInfo(),
       );
 
       if (input.consumeKey('F3')) physicsDebug.toggle();

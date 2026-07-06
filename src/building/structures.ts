@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ActionBus } from '../core/actions';
 import type { PlacedObject } from '../core/GameState';
+import { buildPieceMesh, PIECE_COLLIDERS, type BuildType } from './pieces';
 
 interface CampfireInstance {
   id: string;
@@ -77,8 +78,9 @@ export class Structures {
     bus: ActionBus,
   ) {
     for (const obj of bus.state.world.placedObjects) this.add(obj);
+    // BUILD applies PLACE_OBJECT inside the reducer, so listen for both.
     bus.subscribe((action, state) => {
-      if (action.type === 'PLACE_OBJECT') {
+      if (action.type === 'PLACE_OBJECT' || action.type === 'BUILD') {
         const newest = state.world.placedObjects[state.world.placedObjects.length - 1];
         if (newest) this.add(newest);
       }
@@ -113,7 +115,10 @@ export class Structures {
   }
 
   private add(obj: PlacedObject): void {
-    if (obj.type !== 'campfire') return;
+    if (obj.type !== 'campfire') {
+      this.addPiece(obj);
+      return;
+    }
     const mesh = buildCampfireMesh();
     mesh.position.set(obj.pos[0], obj.pos[1], obj.pos[2]);
     mesh.rotation.y = obj.rotY;
@@ -135,5 +140,29 @@ export class Structures {
       light,
       flickerSeed: this.fires.length * 2.7,
     });
+  }
+
+  /** Structural piece: mesh + one or more rotated cuboid colliders. */
+  private addPiece(obj: PlacedObject): void {
+    const type = obj.type as BuildType;
+    const mesh = buildPieceMesh(type);
+    mesh.position.set(obj.pos[0], obj.pos[1], obj.pos[2]);
+    mesh.rotation.y = obj.rotY;
+    this.group.add(mesh);
+
+    const sin = Math.sin(obj.rotY);
+    const cos = Math.cos(obj.rotY);
+    const rot = { x: 0, y: Math.sin(obj.rotY / 2), z: 0, w: Math.cos(obj.rotY / 2) };
+    for (const boxDef of PIECE_COLLIDERS[type]) {
+      const [ox, oy, oz] = boxDef.offset;
+      const wx = obj.pos[0] + ox * cos + oz * sin;
+      const wz = obj.pos[2] - ox * sin + oz * cos;
+      const collider = this.physicsWorld.createCollider(
+        this.rapier.ColliderDesc.cuboid(...boxDef.half)
+          .setTranslation(wx, obj.pos[1] + oy, wz)
+          .setRotation(rot),
+      );
+      this.handleToId.set(collider.handle, obj.id);
+    }
   }
 }

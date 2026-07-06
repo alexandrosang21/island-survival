@@ -20,6 +20,7 @@ export const STRINGS = {
     ['Tab', 'Σακίδιο (inventory/crafting)'],
     ['1-8', 'Χρήση/τοποθέτηση αντικειμένου hotbar'],
     ['R', 'Ύπνος (νύχτα, κοντά σε φωτιά)'],
+    ['B', 'Μενού χτισίματος'],
     ['Esc', 'Παύση'],
     ['F3', 'Debug φυσικής (dev)'],
   ] as const,
@@ -57,6 +58,22 @@ export const STRINGS = {
     sleep: 'R — Ύπνος μέχρι το πρωί',
     place: 'E/κλικ — Τοποθέτηση · Q — Άκυρο',
     need: 'Χρειάζεσαι:',
+  },
+
+  build: {
+    title: 'Χτίσιμο',
+    menuHint: '1-5 επιλογή · B/Q κλείσιμο',
+    pieces: {
+      foundation: 'Θεμέλιο',
+      wall: 'Τοίχος',
+      wall_door: 'Τοίχος με πόρτα',
+      wall_window: 'Τοίχος με παράθυρο',
+      roof: 'Σκεπή',
+    },
+    ghostControls: 'E/κλικ — Χτίσε · R — Περιστροφή · Q — Άκυρο',
+    cost: 'Κόστος:',
+    missingMaterials: 'Δεν φτάνουν τα υλικά',
+    needsSocket: 'Θέλει θεμέλιο κοντά',
   },
 
   toasts: {

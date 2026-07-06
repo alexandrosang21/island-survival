@@ -6,6 +6,9 @@
 import type { GameState } from '../core/GameState';
 import { INVENTORY_SLOTS } from '../core/GameState';
 import type { InteractionTarget } from '../player/interaction';
+import type { PlacementHudInfo } from '../building/placement';
+import { BUILD_DEFS, buildDefFor } from '../building/pieces';
+import { canAfford } from '../survival/crafting';
 import { ITEM_DEFS } from '../survival/items';
 import { STRINGS } from './strings';
 
@@ -49,6 +52,20 @@ export class Hud {
       <div id="hotbar">
         ${Array.from({ length: INVENTORY_SLOTS }, (_, i) => `
           <div class="hotbar-slot"><span class="slot-key">${i + 1}</span><span class="slot-name"></span><span class="slot-count"></span></div>`).join('')}
+      </div>
+      <div id="build-menu" class="hidden">
+        <h2>${STRINGS.build.title}</h2>
+        <div id="build-rows">
+          ${BUILD_DEFS.map(
+            (d, i) => `
+            <div class="build-row" data-type="${d.type}">
+              <kbd>${i + 1}</kbd>
+              <span class="b-name">${STRINGS.build.pieces[d.type]}</span>
+              <span class="b-cost">${d.cost.map((c) => `${c.count}× ${STRINGS.items[c.itemId]}`).join(', ')}</span>
+            </div>`,
+          ).join('')}
+        </div>
+        <div class="menu-hint">${STRINGS.build.menuHint}</div>
       </div>
       <div id="pause-menu">
         <h1>${STRINGS.paused}</h1>
@@ -98,7 +115,7 @@ export class Hud {
     state: GameState,
     target: InteractionTarget,
     canSleep = false,
-    placing = false,
+    placement: PlacementHudInfo | null = null,
   ): void {
     this.frames++;
     this.fpsTimer += renderDt;
@@ -126,7 +143,8 @@ export class Hud {
       slotEl.querySelector('.slot-count')!.textContent = slot ? `×${slot.count}` : '';
     }
 
-    this.prompt.textContent = this.promptText(target, canSleep, placing);
+    this.prompt.textContent = this.promptText(target, canSleep, placement);
+    this.updateBuildMenu(placement?.kind === 'menu', state);
 
     if (this.toastTimer > 0) {
       this.toastTimer -= renderDt;
@@ -134,8 +152,33 @@ export class Hud {
     }
   }
 
-  private promptText(target: InteractionTarget, canSleep: boolean, placing: boolean): string {
-    if (placing) return STRINGS.prompts.place;
+  private updateBuildMenu(open: boolean, state: GameState): void {
+    const menu = document.getElementById('build-menu')!;
+    menu.classList.toggle('hidden', !open);
+    if (!open) return;
+    for (const row of menu.querySelectorAll<HTMLElement>('.build-row')) {
+      const def = BUILD_DEFS.find((d) => d.type === row.dataset.type)!;
+      row.classList.toggle('unaffordable', !canAfford(state, def.cost));
+    }
+  }
+
+  private promptText(
+    target: InteractionTarget,
+    canSleep: boolean,
+    placement: PlacementHudInfo | null,
+  ): string {
+    if (placement?.kind === 'menu') return '';
+    if (placement?.kind === 'ghost') {
+      if (placement.buildType === 'campfire') return STRINGS.prompts.place;
+      const def = buildDefFor(placement.buildType);
+      const cost = def.cost.map((c) => `${c.count}× ${STRINGS.items[c.itemId]}`).join(', ');
+      let text = `${STRINGS.build.pieces[placement.buildType]} · ${STRINGS.build.cost} ${cost} · ${STRINGS.build.ghostControls}`;
+      if (!placement.affordable) text += ` — ${STRINGS.build.missingMaterials}`;
+      else if (!placement.valid && placement.buildType !== 'foundation') {
+        text += ` — ${STRINGS.build.needsSocket}`;
+      }
+      return text;
+    }
     if (!target) return canSleep ? STRINGS.prompts.sleep : '';
     switch (target.kind) {
       case 'drink':

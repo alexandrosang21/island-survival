@@ -1,0 +1,124 @@
+/**
+ * Structural building pieces (PLAN Phase 3): definitions, resource costs,
+ * low-poly wooden meshes, and collider layouts. Grid unit is 3×3m
+ * (foundation footprint), walls are 3m wide × 2.6m tall.
+ */
+import * as THREE from 'three';
+import type { ItemId } from '../survival/items';
+
+export type BuildType = 'foundation' | 'wall' | 'wall_door' | 'wall_window' | 'roof';
+
+export const GRID = 3; // foundation edge length
+export const FOUNDATION_TOP = 0.3;
+export const WALL_HEIGHT = 2.6;
+
+export interface BuildDef {
+  type: BuildType;
+  cost: Array<{ itemId: ItemId; count: number }>;
+}
+
+export const BUILD_DEFS: BuildDef[] = [
+  { type: 'foundation', cost: [{ itemId: 'log', count: 4 }] },
+  { type: 'wall', cost: [{ itemId: 'log', count: 3 }] },
+  { type: 'wall_door', cost: [{ itemId: 'log', count: 3 }] },
+  { type: 'wall_window', cost: [{ itemId: 'log', count: 3 }] },
+  { type: 'roof', cost: [{ itemId: 'log', count: 3 }, { itemId: 'stick', count: 2 }] },
+];
+
+export function buildDefFor(type: BuildType): BuildDef {
+  return BUILD_DEFS.find((d) => d.type === type)!;
+}
+
+/** Axis-aligned local collider boxes; rotated by the piece's rotY at spawn. */
+export interface ColliderBox {
+  half: [number, number, number];
+  offset: [number, number, number];
+}
+
+export const PIECE_COLLIDERS: Record<BuildType, ColliderBox[]> = {
+  foundation: [{ half: [1.5, 0.15, 1.5], offset: [0, 0.15, 0] }],
+  wall: [{ half: [1.5, 1.3, 0.09], offset: [0, 1.3, 0] }],
+  wall_door: [
+    { half: [0.5, 1.3, 0.09], offset: [-1.0, 1.3, 0] },
+    { half: [0.5, 1.3, 0.09], offset: [1.0, 1.3, 0] },
+    { half: [0.5, 0.25, 0.09], offset: [0, 2.35, 0] },
+  ],
+  wall_window: [
+    { half: [1.5, 0.525, 0.09], offset: [0, 0.525, 0] },
+    { half: [1.5, 0.3, 0.09], offset: [0, 2.3, 0] },
+    { half: [0.525, 0.45, 0.09], offset: [-0.975, 1.5, 0] },
+    { half: [0.525, 0.45, 0.09], offset: [0.975, 1.5, 0] },
+  ],
+  roof: [{ half: [1.6, 0.07, 1.6], offset: [0, 0.07, 0] }],
+};
+
+const WOOD = 0x8a6a42;
+const WOOD_DARK = 0x6b4a2b;
+
+function box(w: number, h: number, d: number, x: number, y: number, z: number, color = WOOD): THREE.Mesh {
+  const m = new THREE.Mesh(
+    new THREE.BoxGeometry(w, h, d),
+    new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }),
+  );
+  m.position.set(x, y, z);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+/** Piece origin: center of the footprint at its BASE (ground/platform level). */
+export function buildPieceMesh(type: BuildType): THREE.Group {
+  const g = new THREE.Group();
+  switch (type) {
+    case 'foundation': {
+      for (let i = 0; i < 5; i++) {
+        g.add(box(3, 0.1, 0.55, 0, 0.25, -1.2 + i * 0.6));
+      }
+      g.add(box(3, 0.16, 0.22, 0, 0.1, -1.25, WOOD_DARK));
+      g.add(box(3, 0.16, 0.22, 0, 0.1, 1.25, WOOD_DARK));
+      for (const [x, z] of [[-1.3, -1.3], [1.3, -1.3], [-1.3, 1.3], [1.3, 1.3]]) {
+        g.add(box(0.22, 0.8, 0.22, x, -0.2, z, WOOD_DARK));
+      }
+      break;
+    }
+    case 'wall': {
+      g.add(framePost(-1.42), framePost(1.42), topBeam());
+      for (let i = 0; i < 7; i++) {
+        g.add(box(0.38, 2.45, 0.08, -1.2 + i * 0.4, 1.25, 0));
+      }
+      break;
+    }
+    case 'wall_door': {
+      g.add(framePost(-1.42), framePost(1.42), topBeam());
+      g.add(box(0.95, 2.45, 0.08, -0.98, 1.25, 0));
+      g.add(box(0.95, 2.45, 0.08, 0.98, 1.25, 0));
+      g.add(box(1.0, 0.4, 0.08, 0, 2.3, 0)); // lintel over the 1m opening
+      g.add(box(0.08, 2.1, 0.12, -0.5, 1.05, 0, WOOD_DARK)); // door jambs
+      g.add(box(0.08, 2.1, 0.12, 0.5, 1.05, 0, WOOD_DARK));
+      break;
+    }
+    case 'wall_window': {
+      g.add(framePost(-1.42), framePost(1.42), topBeam());
+      g.add(box(2.85, 1.05, 0.08, 0, 0.525, 0)); // below sill
+      g.add(box(2.85, 0.6, 0.08, 0, 2.3, 0)); // above header
+      g.add(box(1.0, 0.9, 0.08, -0.95, 1.5, 0)); // left of window
+      g.add(box(1.0, 0.9, 0.08, 0.95, 1.5, 0)); // right of window
+      g.add(box(0.95, 0.07, 0.14, 0, 1.03, 0, WOOD_DARK)); // sill
+      break;
+    }
+    case 'roof': {
+      g.add(box(3.2, 0.12, 3.2, 0, 0.08, 0));
+      g.add(box(3.2, 0.14, 0.24, 0, -0.04, -1.1, WOOD_DARK));
+      g.add(box(3.2, 0.14, 0.24, 0, -0.04, 1.1, WOOD_DARK));
+      break;
+    }
+  }
+  return g;
+
+  function framePost(x: number): THREE.Mesh {
+    return box(0.16, 2.6, 0.16, x, 1.3, 0, WOOD_DARK);
+  }
+  function topBeam(): THREE.Mesh {
+    return box(3, 0.16, 0.16, 0, 2.52, 0, WOOD_DARK);
+  }
+}

@@ -87,6 +87,10 @@ export function findHint(centerItems: ItemId[]): { recipe: Recipe; missing: Item
   return null;
 }
 
+export function canAfford(state: GameState, cost: Array<{ itemId: ItemId; count: number }>): boolean {
+  return cost.every((c) => countItem(state, c.itemId) >= c.count);
+}
+
 export function countItem(state: GameState, itemId: ItemId): number {
   return state.inventory.reduce((sum, slot) => (slot.itemId === itemId ? sum + slot.count : sum), 0);
 }

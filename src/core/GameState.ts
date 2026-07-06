@@ -24,7 +24,13 @@ export interface InventorySlot {
   count: number;
 }
 
-export type PlacedObjectType = 'campfire';
+export type PlacedObjectType =
+  | 'campfire'
+  | 'foundation'
+  | 'wall'
+  | 'wall_door'
+  | 'wall_window'
+  | 'roof';
 
 export interface PlacedObject {
   id: string;
