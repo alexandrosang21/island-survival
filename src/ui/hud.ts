@@ -8,7 +8,7 @@ import { INVENTORY_SLOTS } from '../core/GameState';
 import type { InteractionTarget } from '../player/interaction';
 import type { PlacementHudInfo } from '../building/placement';
 import { BUILD_DEFS, buildDefFor } from '../building/pieces';
-import { canAfford } from '../survival/crafting';
+import { canAfford, RECIPES } from '../survival/crafting';
 import { ITEM_DEFS } from '../survival/items';
 import { STRINGS } from './strings';
 
@@ -67,6 +67,30 @@ export class Hud {
         </div>
         <div class="menu-hint">${STRINGS.build.menuHint}</div>
       </div>
+      <div id="help-menu" class="hidden">
+        <h2>${STRINGS.help.title}</h2>
+        <h3>${STRINGS.help.recipes}</h3>
+        <div class="help-grid">
+          ${RECIPES.map(
+            (r) => `
+            <span>${STRINGS.items[r.result.itemId]}</span>
+            <span>${r.ingredients.map((i) => `${i.count}× ${STRINGS.items[i.itemId]}`).join(' + ')}</span>`,
+          ).join('')}
+        </div>
+        <h3>${STRINGS.help.building}</h3>
+        <div class="help-grid">
+          ${BUILD_DEFS.map(
+            (d) => `
+            <span>${STRINGS.build.pieces[d.type]}</span>
+            <span>${d.cost.map((c) => `${c.count}× ${STRINGS.items[c.itemId]}`).join(' + ')}</span>`,
+          ).join('')}
+        </div>
+        <h3>${STRINGS.help.sources}</h3>
+        <div class="help-lines">
+          ${STRINGS.help.sourceLines.map((l) => `<div>${l}</div>`).join('')}
+        </div>
+        <div class="menu-hint">${STRINGS.help.closeHint}</div>
+      </div>
       <div id="pause-menu">
         <h1>${STRINGS.paused}</h1>
         <button id="resume-btn">${STRINGS.resume}</button>
@@ -100,6 +124,11 @@ export class Hud {
   showToast(text: string): void {
     this.toast.textContent = text;
     this.toastTimer = 4;
+  }
+
+  /** H toggles the recipes/materials help overlay. */
+  toggleHelp(): void {
+    document.getElementById('help-menu')!.classList.toggle('hidden');
   }
 
   /** Quick black fade for sleeping through the night. */

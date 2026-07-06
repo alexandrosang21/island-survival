@@ -118,6 +118,7 @@ async function main(): Promise<void> {
       );
 
       if (input.consumeKey('F3')) physicsDebug.toggle();
+      if (input.consumeKey('KeyH')) hud.toggleHelp();
       // Tab only toggles in-game or inside the Σακίδιο — not at the pause menu.
       if (input.consumeKey('Tab') && (input.pointerLocked || backpack.isOpen)) {
         backpack.toggle(camera);
