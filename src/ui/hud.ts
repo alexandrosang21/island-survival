@@ -10,12 +10,17 @@ import type { PlacementHudInfo } from '../building/placement';
 import { BUILD_DEFS, buildDefFor } from '../building/pieces';
 import { canAfford, RECIPES } from '../survival/crafting';
 import { ITEM_DEFS } from '../survival/items';
+import { AUTOSAVE_SLOT, listSaves } from '../save/persistence';
 import { STRINGS } from './strings';
 
 const STAT_KEYS = ['health', 'hunger', 'thirst', 'energy'] as const;
 
 export class Hud {
   onResume: (() => void) | null = null;
+  onSaveSlot: ((slot: number) => void) | null = null;
+  onLoadSlot: ((slot: number) => void) | null = null;
+  onDeleteSlot: ((slot: number) => void) | null = null;
+  onNewGame: (() => void) | null = null;
 
   private devStats: HTMLElement;
   private clock: HTMLElement;
@@ -99,6 +104,11 @@ export class Hud {
             ${STRINGS.controls.map(([key, label]) => `<kbd>${key}</kbd><span>${label}</span>`).join('')}
           </div>
         </div>
+        <div id="saves">
+          <h3>${STRINGS.saves.title}</h3>
+          <div id="save-rows"></div>
+          <button id="new-game-btn">${STRINGS.saves.newGame}</button>
+        </div>
       </div>`;
     root.appendChild(hud);
 
@@ -114,10 +124,42 @@ export class Hud {
     this.devStats.textContent = `— fps · ${backend}`;
 
     hud.querySelector('#resume-btn')!.addEventListener('click', () => this.onResume?.());
+    hud.querySelector('#new-game-btn')!.addEventListener('click', () => this.onNewGame?.());
+    hud.querySelector('#save-rows')!.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-act]');
+      if (!btn) return;
+      const slot = Number(btn.closest<HTMLElement>('.save-row')!.dataset.slot);
+      if (btn.dataset.act === 'save') this.onSaveSlot?.(slot);
+      else if (btn.dataset.act === 'load') this.onLoadSlot?.(slot);
+      else if (btn.dataset.act === 'del') this.onDeleteSlot?.(slot);
+    });
   }
 
   setPaused(paused: boolean): void {
     this.pauseMenu.classList.toggle('hidden', !paused);
+    if (paused) this.refreshSaves();
+  }
+
+  refreshSaves(): void {
+    const rows = document.getElementById('save-rows')!;
+    rows.innerHTML = listSaves()
+      .map((meta, i) => {
+        const slot = i + 1;
+        const auto = slot === AUTOSAVE_SLOT ? ` ${STRINGS.saves.autoLabel}` : '';
+        const label = meta
+          ? `${STRINGS.saves.day} ${meta.day} — ${meta.savedAt ? new Date(meta.savedAt).toLocaleString('el-GR') : ''}`
+          : STRINGS.saves.empty;
+        return `
+          <div class="save-row" data-slot="${slot}">
+            <span class="save-label">${STRINGS.saves.slot} ${slot}${auto}: ${label}</span>
+            <span class="save-actions">
+              <button data-act="save">${STRINGS.saves.save}</button>
+              <button data-act="load" ${meta ? '' : 'disabled'}>${STRINGS.saves.load}</button>
+              <button data-act="del" ${meta ? '' : 'disabled'}>${STRINGS.saves.del}</button>
+            </span>
+          </div>`;
+      })
+      .join('');
   }
 
   /** Transient center-screen message (death, warnings). */

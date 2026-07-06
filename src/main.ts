@@ -25,6 +25,9 @@ import { BackpackView } from './ui/backpack';
 import { ChestPanel } from './ui/chestPanel';
 import { Hud } from './ui/hud';
 import { STRINGS } from './ui/strings';
+import {
+  AUTOSAVE_SLOT, clearActiveSlot, deleteSlot, loadActive, saveToSlot, setActiveSlot,
+} from './save/persistence';
 
 const DEFAULT_SEED = 1987; // the year the island vanished from the maps (LORE.md)
 
@@ -46,7 +49,10 @@ async function main(): Promise<void> {
   physicsWorld.timestep = 1 / 30;
 
   setLoading(STRINGS.loadingWorld);
-  const state = createInitialState(DEFAULT_SEED);
+  // Continue from the last active save slot, or start fresh.
+  const loaded = loadActive();
+  const state = loaded?.state ?? createInitialState(DEFAULT_SEED);
+  const isFresh = !loaded;
   const bus = new ActionBus(state);
 
   const scene = new THREE.Scene();
@@ -70,10 +76,15 @@ async function main(): Promise<void> {
   const dayNight = new DayNightCycle(scene, bus, state.seed);
 
   const input = new Input(renderer.domElement);
-  const spawn = terrain.findBeachSpawn();
-  state.spawn = [spawn.x, spawn.y, spawn.z];
-  state.player.yaw = Math.atan2(spawn.x, spawn.z); // face the island center
-  const player = new PlayerController(rapier, physicsWorld, input, bus, spawn);
+  if (isFresh) {
+    const spawn = terrain.findBeachSpawn();
+    state.spawn = [spawn.x, spawn.y, spawn.z];
+    state.player.pos = [spawn.x, spawn.y, spawn.z];
+    state.player.yaw = Math.atan2(spawn.x, spawn.z); // face the island center
+  }
+  const player = new PlayerController(
+    rapier, physicsWorld, input, bus, new THREE.Vector3(...state.player.pos),
+  );
 
   const structures = new Structures(rapier, physicsWorld, bus);
   scene.add(structures.group);
@@ -103,6 +114,36 @@ async function main(): Promise<void> {
     hud.showToast(STRINGS.toasts.morning);
   };
 
+  // ---- Saves (Phase 4, localStorage stage) ----
+  let playedSeconds = 0;
+  let autosaveTimer = 0;
+  hud.onSaveSlot = (slot) => {
+    saveToSlot(state, slot);
+    hud.showToast(STRINGS.saves.saved);
+    hud.refreshSaves();
+  };
+  hud.onLoadSlot = (slot) => {
+    if (window.confirm(STRINGS.saves.confirmLoad)) {
+      setActiveSlot(slot);
+      window.location.reload();
+    }
+  };
+  hud.onDeleteSlot = (slot) => {
+    deleteSlot(slot);
+    hud.refreshSaves();
+  };
+  hud.onNewGame = () => {
+    if (window.confirm(STRINGS.saves.confirmNew)) {
+      clearActiveSlot();
+      window.location.reload();
+    }
+  };
+  // Don't clobber the autosave slot from a fresh game the player abandoned
+  // immediately — only persist once they have actually played a bit.
+  window.addEventListener('beforeunload', () => {
+    if (!isFresh || playedSeconds > 60) saveToSlot(state, AUTOSAVE_SLOT);
+  });
+
   const eyePos = new THREE.Vector3();
   const loop = new GameLoop(
     (cb) => renderer.setAnimationLoop(cb),
@@ -123,6 +164,16 @@ async function main(): Promise<void> {
 
       if (input.consumeKey('F3')) physicsDebug.toggle();
       if (input.consumeKey('KeyH')) hud.toggleHelp();
+
+      if (!loop.paused) {
+        playedSeconds += renderDt;
+        autosaveTimer += renderDt;
+        if (autosaveTimer >= 120) {
+          autosaveTimer = 0;
+          saveToSlot(state, AUTOSAVE_SLOT);
+          hud.showToast(STRINGS.saves.autoSaved);
+        }
+      }
       // Tab only toggles in-game or inside the Σακίδιο — not at the pause menu.
       if (input.consumeKey('Tab') && (input.pointerLocked || backpack.isOpen)) {
         backpack.toggle(camera);

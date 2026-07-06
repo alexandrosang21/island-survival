@@ -215,6 +215,65 @@
   opacity: 0.75;
 }
 
+#saves {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: stretch;
+  min-width: 460px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.15);
+}
+
+#saves h3 {
+  margin: 0;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.65;
+  text-align: center;
+}
+
+.save-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 12.5px;
+}
+
+.save-label {
+  opacity: 0.85;
+}
+
+#pause-menu .save-actions button,
+#pause-menu #new-game-btn {
+  padding: 3px 10px;
+  font-size: 11.5px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  cursor: pointer;
+}
+
+#pause-menu .save-actions button:hover:not(:disabled),
+#pause-menu #new-game-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+#pause-menu .save-actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+#pause-menu #new-game-btn {
+  align-self: center;
+  margin-top: 4px;
+  padding: 5px 18px;
+}
+
 #build-menu {
   position: absolute;
   left: 50%;

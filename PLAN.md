@@ -43,8 +43,8 @@
 
 ## Φάση 4 — Accounts & Cloud saves
 Στόχος: το progress σώζεται στον λογαριασμό του παίκτη.
-- [ ] **Serialization**: πλήρες `GameState` → JSON με πεδίο `version` (schema versioning + migration functions ώστε παλιά saves να μη σπάνε ποτέ): player (θέση/stats/inventory), world diff (κομμένα δέντρα/πέτρες με IDs), κτίσματα, containers, ώρα/μέρα, lore flags, world seed
-- [ ] **LocalStorage saves** πρώτα: auto-save κάθε 2', manual save, 3 slots
+- [x] **Serialization**: πλήρες `GameState` → JSON envelope `{version, savedAt, state}` με migration scaffold + backfill defaults για πεδία που προστέθηκαν μετά την αποθήκευση — `src/save/persistence.ts` (lore flags: θα μπουν στο state με τη Φάση 6)
+- [x] **LocalStorage saves**: auto-save κάθε 2' + στο κλείσιμο tab (θέση 1 = αυτόματη), manual save/load/delete σε 3 slots από το pause menu, «Νέο παιχνίδι», auto-continue από το τελευταίο ενεργό slot στο boot
 - [ ] **Supabase setup**: project, auth (email/password + Google), πίνακας `saves` (user_id, slot, state jsonb, updated_at), Row Level Security ώστε καθένας να βλέπει μόνο τα δικά του
 - [ ] **Sync**: login screen, upload/download saves, conflict resolution (νεότερο κερδίζει, με προειδοποίηση)
 

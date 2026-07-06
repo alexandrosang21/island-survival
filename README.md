@@ -10,7 +10,7 @@
 
 **Χειρισμός**: WASD κίνηση, ποντίκι κοίταγμα, Shift τρέξιμο, Space άλμα, E/κλικ μάζεμα-χτύπημα, Tab Σακίδιο (inventory/crafting), 1-8 χρήση item, Esc παύση, F3 physics debug.
 
-**Κατάσταση**: Φάσεις 0-3 ουσιαστικά πλήρεις — survival loop (stats, harvesting, **Σακίδιο** crafting, φωτιά/βράσιμο/ύπνος) και building (B: θεμέλια/τοίχοι/σκεπές με snapping, πόρτα που ανοίγει, αποθήκη με δικό της inventory, κρεβάτι-respawn, γκρέμισμα με X). Επόμενο: Φάση 4 — saves (localStorage → Supabase). Λεπτομέρειες στο PLAN.md.
+**Κατάσταση**: Φάσεις 0-3 ουσιαστικά πλήρεις — survival loop (stats, harvesting, **Σακίδιο** crafting, φωτιά/βράσιμο/ύπνος) και building (B: θεμέλια/τοίχοι/σκεπές με snapping, πόρτα που ανοίγει, αποθήκη με δικό της inventory, κρεβάτι-respawn, γκρέμισμα με X). Saves: localStorage ✅ (auto-save 2', 3 slots στο pause menu) — Supabase cloud sync εκκρεμεί. Επόμενο: Φάση 5 (wildlife, combat, Hollow Ones). Λεπτομέρειες στο PLAN.md.
 
 Το CLAUDE.md διαβάζεται αυτόματα από το Claude Code σε κάθε session — έχει όλο το context του project.
 
