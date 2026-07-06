@@ -12,7 +12,7 @@ export interface Recipe {
   result: { itemId: ItemId; count: number };
 }
 
-/** v1 recipes (PLAN Phase 2). Φωτιά/δάδα/δοχείο/μαγείρεμα follow with fire. */
+/** v1 recipes (PLAN Phase 2). Δάδα/ρόπαλο/ψητό follow with combat & hunting. */
 export const RECIPES: Recipe[] = [
   {
     id: 'rope',
@@ -27,6 +27,22 @@ export const RECIPES: Recipe[] = [
       { itemId: 'rope', count: 1 },
     ],
     result: { itemId: 'axe_stone', count: 1 },
+  },
+  {
+    id: 'campfire_kit',
+    ingredients: [
+      { itemId: 'stick', count: 3 },
+      { itemId: 'stone', count: 3 },
+    ],
+    result: { itemId: 'campfire_kit', count: 1 },
+  },
+  {
+    id: 'container',
+    ingredients: [
+      { itemId: 'log', count: 1 },
+      { itemId: 'rope', count: 1 },
+    ],
+    result: { itemId: 'container_empty', count: 1 },
   },
 ];
 

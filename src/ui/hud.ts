@@ -36,6 +36,7 @@ export class Hud {
       <div id="clock"></div>
       <div id="prompt"></div>
       <div id="toast"></div>
+      <div id="sleep-fade"></div>
       <div id="stats-bars">
         ${STAT_KEYS.map(
           (key) => `
@@ -84,7 +85,21 @@ export class Hud {
     this.toastTimer = 4;
   }
 
-  update(renderDt: number, clockText: string, state: GameState, target: InteractionTarget): void {
+  /** Quick black fade for sleeping through the night. */
+  sleepFade(): void {
+    const el = document.getElementById('sleep-fade')!;
+    el.classList.add('active');
+    setTimeout(() => el.classList.remove('active'), 900);
+  }
+
+  update(
+    renderDt: number,
+    clockText: string,
+    state: GameState,
+    target: InteractionTarget,
+    canSleep = false,
+    placing = false,
+  ): void {
     this.frames++;
     this.fpsTimer += renderDt;
     if (this.fpsTimer >= 0.5) {
@@ -111,7 +126,7 @@ export class Hud {
       slotEl.querySelector('.slot-count')!.textContent = slot ? `×${slot.count}` : '';
     }
 
-    this.prompt.textContent = this.promptText(target);
+    this.prompt.textContent = this.promptText(target, canSleep, placing);
 
     if (this.toastTimer > 0) {
       this.toastTimer -= renderDt;
@@ -119,11 +134,22 @@ export class Hud {
     }
   }
 
-  private promptText(target: InteractionTarget): string {
-    if (!target) return '';
-    if (target.kind === 'drink') return `E — ${STRINGS.prompts.drink}`;
-    if (target.missingItem) return `${STRINGS.prompts.need} ${STRINGS.items[target.missingItem]}`;
-    const progress = target.hp > 1 ? ` (${target.hits}/${target.hp})` : '';
-    return `E — ${STRINGS.prompts[target.objectKind]}${progress}`;
+  private promptText(target: InteractionTarget, canSleep: boolean, placing: boolean): string {
+    if (placing) return STRINGS.prompts.place;
+    if (!target) return canSleep ? STRINGS.prompts.sleep : '';
+    switch (target.kind) {
+      case 'drink':
+        return `E — ${STRINGS.prompts.drink}`;
+      case 'fill':
+        return `E — ${STRINGS.prompts.fill}`;
+      case 'campfire':
+        if (target.canBoil) return `E — ${STRINGS.prompts.boil}`;
+        return canSleep ? STRINGS.prompts.sleep : STRINGS.prompts.campfire;
+      case 'harvest': {
+        if (target.missingItem) return `${STRINGS.prompts.need} ${STRINGS.items[target.missingItem]}`;
+        const progress = target.hp > 1 ? ` (${target.hits}/${target.hp})` : '';
+        return `E — ${STRINGS.prompts[target.objectKind]}${progress}`;
+      }
+    }
   }
 }

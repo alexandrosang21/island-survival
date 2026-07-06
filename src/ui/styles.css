@@ -215,6 +215,19 @@
   opacity: 0.75;
 }
 
+#sleep-fade {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  transition: opacity 0.45s;
+  pointer-events: none;
+}
+
+#sleep-fade.active {
+  opacity: 1;
+}
+
 #bp-tooltip {
   position: fixed;
   display: none;

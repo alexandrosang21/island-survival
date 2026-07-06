@@ -18,7 +18,8 @@ export const STRINGS = {
     ['Space', 'Άλμα'],
     ['E / κλικ', 'Μάζεμα / χτύπημα'],
     ['Tab', 'Σακίδιο (inventory/crafting)'],
-    ['1-8', 'Χρήση αντικειμένου hotbar'],
+    ['1-8', 'Χρήση/τοποθέτηση αντικειμένου hotbar'],
+    ['R', 'Ύπνος (νύχτα, κοντά σε φωτιά)'],
     ['Esc', 'Παύση'],
     ['F3', 'Debug φυσικής (dev)'],
   ] as const,
@@ -39,14 +40,29 @@ export const STRINGS = {
     fiber: 'Ίνες',
     rope: 'Σχοινί',
     axe_stone: 'Πέτρινο τσεκούρι',
+    campfire_kit: 'Φωτιά',
+    container_empty: 'Δοχείο',
+    container_water: 'Δοχείο νερού',
+    container_boiled: 'Βρασμένο νερό',
   } satisfies Record<ItemId, string>,
 
   prompts: {
     tree: 'Κόψε το δέντρο',
     rock: 'Σπάσε την πέτρα',
     bush: 'Μάζεψε από τον θάμνο',
-    drink: 'Πιες νερό',
+    drink: 'Πιες νερό (ρίσκο αρρώστιας)',
+    fill: 'Γέμισε το δοχείο',
+    boil: 'Βράσε το νερό',
+    campfire: 'Φωτιά',
+    sleep: 'R — Ύπνος μέχρι το πρωί',
+    place: 'E/κλικ — Τοποθέτηση · Q — Άκυρο',
     need: 'Χρειάζεσαι:',
+  },
+
+  toasts: {
+    sick: 'Το νερό σε αρρώστησε...',
+    boiled: 'Το νερό έβρασε — καθαρό!',
+    morning: 'Ξημέρωσε.',
   },
 
   backpack: {

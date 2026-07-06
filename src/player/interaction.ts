@@ -7,17 +7,23 @@
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ActionBus } from '../core/actions';
+import { isNight } from '../core/GameState';
 import type { System } from '../core/loop';
 import type { Input } from '../core/input';
 import type { Terrain } from '../world/terrain';
 import type { Vegetation, WorldObjectKind } from '../world/vegetation';
+import type { Structures } from '../building/structures';
 import type { PlayerController } from './controller';
 import { HARVEST_RULES, ITEM_DEFS, type ItemId } from '../survival/items';
 import { hasItem } from '../survival/crafting';
+import { STRINGS } from '../ui/strings';
 
 const REACH = 3.6;
 const HIT_COOLDOWN = 0.45;
 const DRINK_THIRST = 30;
+const RAW_WATER_SICK_CHANCE = 0.3;
+const SICK_HEALTH_HIT = -8;
+const SLEEP_FIRE_RADIUS = 6;
 
 export type InteractionTarget =
   | {
@@ -30,11 +36,22 @@ export type InteractionTarget =
       missingItem?: ItemId;
     }
   | { kind: 'drink' }
+  | { kind: 'fill' }
+  | { kind: 'campfire'; canBoil: boolean }
   | null;
 
 export class InteractionSystem implements System {
   /** What the crosshair is pointing at — read by the HUD for the prompt. */
   target: InteractionTarget = null;
+  /** True when sleeping is possible right now (night + near a campfire). */
+  canSleep = false;
+
+  onNotify: ((text: string) => void) | null = null;
+  onSleep: (() => void) | null = null;
+  /** Hotbar key on a placeable item starts placement mode (set by main). */
+  onPlaceRequest: ((kitItem: ItemId) => void) | null = null;
+  /** Another system (placement) owns the E/click input right now. */
+  isCaptured: (() => boolean) | null = null;
 
   private cooldown = 0;
   private eye = new THREE.Vector3();
@@ -44,6 +61,7 @@ export class InteractionSystem implements System {
     private rapier: typeof RAPIER,
     private physicsWorld: RAPIER.World,
     private vegetation: Vegetation,
+    private structures: Structures,
     private terrain: Terrain,
     private player: PlayerController,
     private input: Input,
@@ -51,35 +69,61 @@ export class InteractionSystem implements System {
   ) {}
 
   update(dt: number): void {
-    // Inert while the cursor is free (Σακίδιο / pause) — no targeting, no
-    // hotbar consumption, and stale key presses are dropped.
-    if (!this.input.pointerLocked) {
+    // Inert while the cursor is free (Σακίδιο / pause) or while the placement
+    // ghost owns the input — no targeting, no hotbar, stale presses dropped.
+    if (!this.input.pointerLocked || this.isCaptured?.()) {
       this.target = null;
+      this.canSleep = false;
       this.input.consumeClick();
       this.input.consumeKey('KeyE');
+      this.input.consumeKey('KeyR');
       return;
     }
 
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.target = this.findTarget();
 
+    const [px, , pz] = this.bus.state.player.pos;
+    this.canSleep =
+      isNight(this.bus.state) && this.structures.nearestFireDistance(px, pz) < SLEEP_FIRE_RADIUS;
+
     // Consume both every tick so neither stays queued while the other fires.
     const clickPressed = this.input.consumeClick();
     const keyPressed = this.input.consumeKey('KeyE');
     const pressed = clickPressed || keyPressed;
     if (pressed && this.cooldown === 0 && this.target) {
-      if (this.target.kind === 'harvest') {
-        if (!this.target.missingItem) {
-          this.harvest(this.target.objectId, this.target.objectKind);
-          this.cooldown = HIT_COOLDOWN;
-        }
-      } else {
-        this.drink();
-        this.cooldown = HIT_COOLDOWN;
-      }
+      this.act(this.target);
+    }
+
+    if (this.canSleep && this.input.consumeKey('KeyR')) {
+      this.bus.dispatch({ type: 'SLEEP' });
+      this.onSleep?.();
     }
 
     this.consumeHotbarKeys();
+  }
+
+  private act(target: NonNullable<InteractionTarget>): void {
+    switch (target.kind) {
+      case 'harvest':
+        if (target.missingItem) return;
+        this.harvest(target.objectId, target.objectKind);
+        break;
+      case 'drink':
+        this.drink();
+        break;
+      case 'fill':
+        this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: 'container_empty', count: 1 });
+        this.bus.dispatch({ type: 'ADD_ITEM', itemId: 'container_water', count: 1 });
+        break;
+      case 'campfire':
+        if (!target.canBoil) return;
+        this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: 'container_water', count: 1 });
+        this.bus.dispatch({ type: 'ADD_ITEM', itemId: 'container_boiled', count: 1 });
+        this.onNotify?.(STRINGS.toasts.boiled);
+        break;
+    }
+    this.cooldown = HIT_COOLDOWN;
   }
 
   private findTarget(): InteractionTarget {
@@ -111,12 +155,18 @@ export class InteractionSystem implements System {
           missingItem: missing,
         };
       }
+      const structureId = this.structures.structureIdByColliderHandle(hit.collider.handle);
+      if (structureId) {
+        return { kind: 'campfire', canBoil: hasItem(this.bus.state, 'container_water') };
+      }
     }
 
     // No object in reach — drinkable fresh water nearby? (Sea is salt water.)
     const [px, , pz] = this.bus.state.player.pos;
     const lakeDist = Math.hypot(px - this.terrain.lakeCenter.x, pz - this.terrain.lakeCenter.y);
     if (lakeDist < this.terrain.lakeRadius + 2.5 && this.player.pitch < -0.25) {
+      // An empty container takes priority over risky hand-drinking.
+      if (hasItem(this.bus.state, 'container_empty')) return { kind: 'fill' };
       return { kind: 'drink' };
     }
     return null;
@@ -134,9 +184,14 @@ export class InteractionSystem implements System {
   }
 
   private drink(): void {
-    // Drinking with bare hands — the sickness risk arrives with Phase 2's
-    // cooking/boiling (PLAN.md).
+    // Raw lake water quenches, but bare-hands drinking risks sickness —
+    // the boiled-container route is the safe one. (Client-side roll for now;
+    // an authoritative server would own this in co-op.)
     this.bus.dispatch({ type: 'MODIFY_STATS', thirst: DRINK_THIRST });
+    if (Math.random() < RAW_WATER_SICK_CHANCE) {
+      this.bus.dispatch({ type: 'MODIFY_STATS', health: SICK_HEALTH_HIT });
+      this.onNotify?.(STRINGS.toasts.sick);
+    }
   }
 
   private consumeHotbarKeys(): void {
@@ -144,10 +199,25 @@ export class InteractionSystem implements System {
       if (!this.input.consumeKey(`Digit${i + 1}`)) continue;
       const slot = this.bus.state.inventory[i];
       if (!slot) continue;
-      const consumable = ITEM_DEFS[slot.itemId].consumable;
-      if (!consumable) continue;
-      this.bus.dispatch({ type: 'MODIFY_STATS', ...consumable });
+      const def = ITEM_DEFS[slot.itemId];
+      if (def.placeable) {
+        this.onPlaceRequest?.(slot.itemId);
+        continue;
+      }
+      const c = def.consumable;
+      if (!c) continue;
+      this.bus.dispatch({
+        type: 'MODIFY_STATS',
+        hunger: c.hunger ?? 0,
+        thirst: c.thirst ?? 0,
+        energy: c.energy ?? 0,
+      });
       this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: slot.itemId, count: 1 });
+      if (c.returnsItem) this.bus.dispatch({ type: 'ADD_ITEM', itemId: c.returnsItem, count: 1 });
+      if (c.sickChance && Math.random() < c.sickChance) {
+        this.bus.dispatch({ type: 'MODIFY_STATS', health: SICK_HEALTH_HIT });
+        this.onNotify?.(STRINGS.toasts.sick);
+      }
     }
   }
 }

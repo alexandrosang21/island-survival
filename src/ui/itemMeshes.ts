@@ -65,6 +65,42 @@ export function buildItemUnit(itemId: ItemId): THREE.Group {
       g.add(coil);
       break;
     }
+    case 'campfire_kit': {
+      const s1 = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.016, 0.26, 5), mat(0x8a6a42));
+      s1.rotation.set(0, 0, Math.PI / 2 - 0.3);
+      s1.position.y = 0.03;
+      const s2 = s1.clone();
+      s2.rotation.set(0.4, 1.2, Math.PI / 2 + 0.2);
+      g.add(s1, s2);
+      const stoneM = mat(0x8b8578);
+      for (const [x, z] of [[0.05, 0.04], [-0.05, 0.02], [0, -0.05]]) {
+        const st = new THREE.Mesh(new THREE.IcosahedronGeometry(0.032, 0), stoneM);
+        st.position.set(x, 0.025, z);
+        g.add(st);
+      }
+      break;
+    }
+    case 'container_empty':
+    case 'container_water':
+    case 'container_boiled': {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.036, 0.075, 8, 1, true), mat(0x7a5c39));
+      cup.material.side = THREE.DoubleSide;
+      cup.position.y = 0.04;
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry(0.036, 8), mat(0x6b4a2b));
+      bottom.rotation.x = -Math.PI / 2;
+      bottom.position.y = 0.004;
+      g.add(cup, bottom);
+      if (itemId !== 'container_empty') {
+        const water = new THREE.Mesh(
+          new THREE.CircleGeometry(0.042, 8),
+          mat(itemId === 'container_water' ? 0x3a86a8 : 0x7fc4de, { rough: 0.2 }),
+        );
+        water.rotation.x = -Math.PI / 2;
+        water.position.y = 0.068;
+        g.add(water);
+      }
+      break;
+    }
     case 'axe_stone': {
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.38, 6), mat(0x7a5c39));
       handle.rotation.z = Math.PI / 2 - 0.35;

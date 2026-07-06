@@ -2,14 +2,26 @@
  * Item definitions (data only — display names live in ui/strings.ts).
  * Phase 2 v1: raw materials + berries. Tools arrive with crafting.
  */
-export type ItemId = 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone';
+export type ItemId =
+  | 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone'
+  | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled';
 
 export interface ItemDef {
   id: ItemId;
   /** Max units per inventory slot. */
   stack: number;
   /** If set, the item can be consumed from the hotbar (number keys). */
-  consumable?: { hunger?: number; thirst?: number; energy?: number };
+  consumable?: {
+    hunger?: number;
+    thirst?: number;
+    energy?: number;
+    /** Probability of getting sick (health hit) — raw lake water. */
+    sickChance?: number;
+    /** Item left behind after consuming (drained container). */
+    returnsItem?: ItemId;
+  };
+  /** Hotbar key starts placement mode for this structure instead of consuming. */
+  placeable?: 'campfire';
 }
 
 export const ITEM_DEFS: Record<ItemId, ItemDef> = {
@@ -20,6 +32,18 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   fiber: { id: 'fiber', stack: 20 },
   rope: { id: 'rope', stack: 10 },
   axe_stone: { id: 'axe_stone', stack: 1 },
+  campfire_kit: { id: 'campfire_kit', stack: 2, placeable: 'campfire' },
+  container_empty: { id: 'container_empty', stack: 2 },
+  container_water: {
+    id: 'container_water',
+    stack: 2,
+    consumable: { thirst: 35, sickChance: 0.3, returnsItem: 'container_empty' },
+  },
+  container_boiled: {
+    id: 'container_boiled',
+    stack: 2,
+    consumable: { thirst: 65, returnsItem: 'container_empty' },
+  },
 };
 
 export interface HarvestRule {

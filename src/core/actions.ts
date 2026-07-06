@@ -4,8 +4,8 @@
  * directly. This is the seam where a future co-op server plugs in (PLAN.md
  * Phase 8): the same actions get serialized over the network unchanged.
  */
-import type { GameState } from './GameState';
-import { INVENTORY_SLOTS } from './GameState';
+import type { GameState, PlacedObjectType } from './GameState';
+import { INVENTORY_SLOTS, NIGHT_START } from './GameState';
 import { ITEM_DEFS, type ItemId } from '../survival/items';
 import { RECIPES, countItem } from '../survival/crafting';
 
@@ -19,6 +19,8 @@ export type Action =
   | { type: 'MODIFY_STATS'; health?: number; hunger?: number; thirst?: number; energy?: number }
   | { type: 'STATS_TICK'; dt: number; sprinting: boolean }
   | { type: 'CRAFT'; recipeId: string }
+  | { type: 'PLACE_OBJECT'; objectType: PlacedObjectType; pos: [number, number, number]; rotY: number }
+  | { type: 'SLEEP' }
   | { type: 'RESPAWN' };
 
 /** Real seconds per full in-game day (PLAN.md: 20 minutes). */
@@ -136,6 +138,24 @@ export function applyAction(state: GameState, action: Action): void {
         applyAction(state, { type: 'REMOVE_ITEM', itemId: ing.itemId, count: ing.count });
       }
       applyAction(state, { type: 'ADD_ITEM', itemId: recipe.result.itemId, count: recipe.result.count });
+      break;
+    }
+
+    case 'PLACE_OBJECT': {
+      const id = `${action.objectType}_p${state.world.nextPlacedId++}`;
+      state.world.placedObjects.push({ id, type: action.objectType, pos: action.pos, rotY: action.rotY });
+      break;
+    }
+
+    case 'SLEEP': {
+      // Only valid at night; sleeping always crosses midnight → next morning.
+      if (state.timeOfDay < NIGHT_START) break;
+      state.day += 1;
+      state.timeOfDay = 0.021; // ~06:30
+      const s = state.survival;
+      s.energy = 100;
+      s.hunger = Math.max(5, s.hunger - 8);
+      s.thirst = Math.max(5, s.thirst - 10);
       break;
     }
 

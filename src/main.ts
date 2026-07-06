@@ -19,6 +19,8 @@ import { Vegetation } from './world/vegetation';
 import { PlayerController } from './player/controller';
 import { InteractionSystem } from './player/interaction';
 import { StatsSystem } from './survival/stats';
+import { Structures } from './building/structures';
+import { PlacementSystem } from './building/placement';
 import { BackpackView } from './ui/backpack';
 import { Hud } from './ui/hud';
 import { STRINGS } from './ui/strings';
@@ -72,8 +74,14 @@ async function main(): Promise<void> {
   state.player.yaw = Math.atan2(spawn.x, spawn.z); // face the island center
   const player = new PlayerController(rapier, physicsWorld, input, bus, spawn);
 
-  const interaction = new InteractionSystem(rapier, physicsWorld, vegetation, terrain, player, input, bus);
+  const structures = new Structures(rapier, physicsWorld, bus);
+  scene.add(structures.group);
+
+  const interaction = new InteractionSystem(
+    rapier, physicsWorld, vegetation, structures, terrain, player, input, bus,
+  );
   const stats = new StatsSystem(bus, player);
+  const placement = new PlacementSystem(scene, terrain, player, input, bus);
 
   const hud = new Hud(document.body, backend);
   const physicsDebug = new PhysicsDebugRenderer(scene, physicsWorld);
@@ -82,6 +90,13 @@ async function main(): Promise<void> {
   stats.onDeath = () => {
     player.teleport(new THREE.Vector3(...state.spawn));
     hud.showToast(STRINGS.death);
+  };
+  interaction.onNotify = (msg) => hud.showToast(msg);
+  interaction.onPlaceRequest = (kit) => placement.begin(kit);
+  interaction.isCaptured = () => placement.active;
+  interaction.onSleep = () => {
+    hud.sleepFade();
+    hud.showToast(STRINGS.toasts.morning);
   };
 
   const eyePos = new THREE.Vector3();
@@ -95,8 +110,12 @@ async function main(): Promise<void> {
 
       water.updateVisual(renderDt);
       dayNight.updateVisual(camera.position);
+      structures.updateVisual(renderDt);
       physicsDebug.update();
-      hud.update(renderDt, dayNight.clockText, state, interaction.target);
+      hud.update(
+        renderDt, dayNight.clockText, state, interaction.target,
+        interaction.canSleep, placement.active,
+      );
 
       if (input.consumeKey('F3')) physicsDebug.toggle();
       // Tab only toggles in-game or inside the Σακίδιο — not at the pause menu.
@@ -111,6 +130,7 @@ async function main(): Promise<void> {
   );
   loop.addSystem(player);
   loop.addSystem({ update: () => physicsWorld.step() });
+  loop.addSystem(placement); // before interaction: owns E/click while placing
   loop.addSystem(interaction);
   loop.addSystem(stats);
   loop.addSystem(dayNight);

@@ -24,11 +24,24 @@ export interface InventorySlot {
   count: number;
 }
 
+export type PlacedObjectType = 'campfire';
+
+export interface PlacedObject {
+  id: string;
+  type: PlacedObjectType;
+  pos: [number, number, number];
+  rotY: number;
+}
+
 export interface WorldState {
   /** IDs of world objects (trees/rocks/bushes) that no longer exist. */
   removedObjectIds: string[];
   /** Accumulated harvest damage per object ID (partial chops). */
   objectDamage: Record<string, number>;
+  /** Player-built structures (campfires now; Phase 3 buildings later). */
+  placedObjects: PlacedObject[];
+  /** Monotonic counter so placed-object IDs stay unique across removals. */
+  nextPlacedId: number;
 }
 
 export interface GameState {
@@ -59,6 +72,13 @@ export function createInitialState(seed: number): GameState {
     spawn: [0, 5, 0],
     survival: { health: 100, hunger: 90, thirst: 85, energy: 100 },
     inventory: [],
-    world: { removedObjectIds: [], objectDamage: {} },
+    world: { removedObjectIds: [], objectDamage: {}, placedObjects: [], nextPlacedId: 1 },
   };
+}
+
+/** Night begins ~19:10 (timeOfDay 0 = 06:00). Sleep & Hollow Ones key off this. */
+export const NIGHT_START = 0.54;
+
+export function isNight(state: GameState): boolean {
+  return state.timeOfDay >= NIGHT_START;
 }
