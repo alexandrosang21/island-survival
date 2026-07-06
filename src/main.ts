@@ -21,6 +21,7 @@ import { InteractionSystem } from './player/interaction';
 import { StatsSystem } from './survival/stats';
 import { Structures } from './building/structures';
 import { PlacementSystem } from './building/placement';
+import { AnimalSystem } from './enemies/animals';
 import { BackpackView } from './ui/backpack';
 import { ChestPanel } from './ui/chestPanel';
 import { Hud } from './ui/hud';
@@ -89,8 +90,11 @@ async function main(): Promise<void> {
   const structures = new Structures(rapier, physicsWorld, bus);
   scene.add(structures.group);
 
+  const animals = new AnimalSystem(terrain, structures, bus, state.seed);
+  scene.add(animals.group);
+
   const interaction = new InteractionSystem(
-    rapier, physicsWorld, vegetation, structures, terrain, player, input, bus,
+    rapier, physicsWorld, vegetation, structures, animals, terrain, player, input, bus,
   );
   const stats = new StatsSystem(bus, player);
   const placement = new PlacementSystem(scene, terrain, player, input, bus);
@@ -108,6 +112,8 @@ async function main(): Promise<void> {
   interaction.onNotify = (msg) => hud.showToast(msg);
   interaction.onPlaceRequest = (kit) => placement.begin(kit);
   interaction.onOpenChest = (chestId) => chestPanel.open(chestId);
+  animals.onPlayerHit = () => hud.damageFlash();
+  animals.onKill = (kind) => hud.showToast(`${STRINGS.animals[kind]} — ${STRINGS.toasts.kill.toLowerCase()}`);
   interaction.isCaptured = () => placement.isBusy;
   interaction.onSleep = () => {
     hud.sleepFade();
@@ -156,6 +162,7 @@ async function main(): Promise<void> {
       water.updateVisual(renderDt);
       dayNight.updateVisual(camera.position);
       structures.updateVisual(renderDt);
+      animals.updateVisual(renderDt);
       physicsDebug.update();
       hud.update(
         renderDt, dayNight.clockText, state, interaction.target,
@@ -191,6 +198,7 @@ async function main(): Promise<void> {
   loop.addSystem({ update: () => physicsWorld.step() });
   loop.addSystem(placement); // before interaction: owns E/click while placing
   loop.addSystem(interaction);
+  loop.addSystem(animals);
   loop.addSystem(stats);
   loop.addSystem(dayNight);
 

@@ -44,6 +44,14 @@ export const RECIPES: Recipe[] = [
     ],
     result: { itemId: 'container_empty', count: 1 },
   },
+  {
+    id: 'club_wood',
+    ingredients: [
+      { itemId: 'log', count: 1 },
+      { itemId: 'fiber', count: 3 },
+    ],
+    result: { itemId: 'club_wood', count: 1 },
+  },
 ];
 
 function toCounts(items: ItemId[]): Map<ItemId, number> {

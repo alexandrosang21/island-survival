@@ -4,7 +4,8 @@
  */
 export type ItemId =
   | 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone'
-  | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled';
+  | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled'
+  | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood';
 
 export interface ItemDef {
   id: ItemId;
@@ -44,7 +45,18 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
     stack: 2,
     consumable: { thirst: 65, returnsItem: 'container_empty' },
   },
+  meat_raw: { id: 'meat_raw', stack: 6, consumable: { hunger: 10, sickChance: 0.35 } },
+  meat_cooked: { id: 'meat_cooked', stack: 6, consumable: { hunger: 38 } },
+  hide: { id: 'hide', stack: 10 },
+  club_wood: { id: 'club_wood', stack: 1 },
 };
+
+/** Melee damage by best weapon in inventory (checked in this order). */
+export const WEAPON_DAMAGE: Array<{ itemId: ItemId; damage: number }> = [
+  { itemId: 'axe_stone', damage: 30 },
+  { itemId: 'club_wood', damage: 20 },
+];
+export const BARE_HANDS_DAMAGE = 8;
 
 export interface HarvestRule {
   /** Hits needed before the object breaks and drops loot. */

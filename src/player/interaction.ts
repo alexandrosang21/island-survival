@@ -13,8 +13,11 @@ import type { Input } from '../core/input';
 import type { Terrain } from '../world/terrain';
 import type { Vegetation, WorldObjectKind } from '../world/vegetation';
 import type { Structures } from '../building/structures';
+import type { AnimalSystem, AnimalKind } from '../enemies/animals';
 import type { PlayerController } from './controller';
-import { HARVEST_RULES, ITEM_DEFS, type ItemId } from '../survival/items';
+import {
+  BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, type ItemId,
+} from '../survival/items';
 import { hasItem } from '../survival/crafting';
 import { STRINGS } from '../ui/strings';
 
@@ -37,7 +40,8 @@ export type InteractionTarget =
     }
   | { kind: 'drink' }
   | { kind: 'fill' }
-  | { kind: 'campfire'; id: string; canBoil: boolean }
+  | { kind: 'campfire'; id: string; canBoil: boolean; canCook: boolean }
+  | { kind: 'animal'; id: string; animal: AnimalKind }
   | { kind: 'door'; id: string; open: boolean }
   | { kind: 'chest'; id: string }
   | { kind: 'bed'; id: string }
@@ -69,6 +73,7 @@ export class InteractionSystem implements System {
     private physicsWorld: RAPIER.World,
     private vegetation: Vegetation,
     private structures: Structures,
+    private animals: AnimalSystem,
     private terrain: Terrain,
     private player: PlayerController,
     private input: Input,
@@ -140,10 +145,20 @@ export class InteractionSystem implements System {
         this.bus.dispatch({ type: 'ADD_ITEM', itemId: 'container_water', count: 1 });
         break;
       case 'campfire':
-        if (!target.canBoil) return;
-        this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: 'container_water', count: 1 });
-        this.bus.dispatch({ type: 'ADD_ITEM', itemId: 'container_boiled', count: 1 });
-        this.onNotify?.(STRINGS.toasts.boiled);
+        if (target.canBoil) {
+          this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: 'container_water', count: 1 });
+          this.bus.dispatch({ type: 'ADD_ITEM', itemId: 'container_boiled', count: 1 });
+          this.onNotify?.(STRINGS.toasts.boiled);
+        } else if (target.canCook) {
+          this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: 'meat_raw', count: 1 });
+          this.bus.dispatch({ type: 'ADD_ITEM', itemId: 'meat_cooked', count: 1 });
+          this.onNotify?.(STRINGS.toasts.cooked);
+        } else {
+          return;
+        }
+        break;
+      case 'animal':
+        this.animals.damage(target.id, this.weaponDamage());
         break;
       case 'door':
         this.bus.dispatch({ type: 'TOGGLE_DOOR', objectId: target.id });
@@ -196,7 +211,12 @@ export class InteractionSystem implements System {
       if (structureId) {
         switch (this.structures.typeOf(structureId)) {
           case 'campfire':
-            return { kind: 'campfire', id: structureId, canBoil: hasItem(this.bus.state, 'container_water') };
+            return {
+              kind: 'campfire',
+              id: structureId,
+              canBoil: hasItem(this.bus.state, 'container_water'),
+              canCook: hasItem(this.bus.state, 'meat_raw'),
+            };
           case 'wall_door':
             return { kind: 'door', id: structureId, open: !!this.bus.state.world.doorOpen[structureId] };
           case 'chest':
@@ -209,7 +229,11 @@ export class InteractionSystem implements System {
       }
     }
 
-    // No object in reach — drinkable fresh water nearby? (Sea is salt water.)
+    // No static object in reach — an animal in the aim cone?
+    const animal = this.animals.findTarget(this.eye, this.dir);
+    if (animal) return { kind: 'animal', id: animal.id, animal: animal.kind };
+
+    // Drinkable fresh water nearby? (Sea is salt water.)
     const [px, , pz] = this.bus.state.player.pos;
     const lakeDist = Math.hypot(px - this.terrain.lakeCenter.x, pz - this.terrain.lakeCenter.y);
     if (lakeDist < this.terrain.lakeRadius + 2.5 && this.player.pitch < -0.25) {
@@ -229,6 +253,13 @@ export class InteractionSystem implements System {
       }
       this.bus.dispatch({ type: 'REMOVE_WORLD_OBJECT', objectId });
     }
+  }
+
+  private weaponDamage(): number {
+    for (const w of WEAPON_DAMAGE) {
+      if (hasItem(this.bus.state, w.itemId)) return w.damage;
+    }
+    return BARE_HANDS_DAMAGE;
   }
 
   private drink(): void {

@@ -45,6 +45,7 @@ export class Hud {
       <div id="prompt"></div>
       <div id="toast"></div>
       <div id="sleep-fade"></div>
+      <div id="damage-vignette"></div>
       <div id="stats-bars">
         ${STAT_KEYS.map(
           (key) => `
@@ -173,6 +174,15 @@ export class Hud {
     document.getElementById('help-menu')!.classList.toggle('hidden');
   }
 
+  /** Red edge flash when the player takes a hit. */
+  damageFlash(): void {
+    const el = document.getElementById('damage-vignette')!;
+    el.classList.remove('active');
+    // restart the CSS animation
+    void el.offsetWidth;
+    el.classList.add('active');
+  }
+
   /** Quick black fade for sleeping through the night. */
   sleepFade(): void {
     const el = document.getElementById('sleep-fade')!;
@@ -258,7 +268,10 @@ export class Hud {
         return `E — ${STRINGS.prompts.fill}`;
       case 'campfire':
         if (target.canBoil) return `E — ${STRINGS.prompts.boil} · ${STRINGS.prompts.demolish}`;
+        if (target.canCook) return `E — ${STRINGS.prompts.cook} · ${STRINGS.prompts.demolish}`;
         return canSleep ? STRINGS.prompts.sleep : `${STRINGS.prompts.campfire} · ${STRINGS.prompts.demolish}`;
+      case 'animal':
+        return `E/κλικ — ${STRINGS.prompts.attack} ${STRINGS.animals[target.animal]}`;
       case 'door':
         return `E — ${target.open ? STRINGS.prompts.doorClose : STRINGS.prompts.doorOpen} · ${STRINGS.prompts.demolish}`;
       case 'chest':
