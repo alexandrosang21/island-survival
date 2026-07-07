@@ -459,6 +459,33 @@
   opacity: 0.55;
 }
 
+#pickup-feed {
+  position: absolute;
+  left: 50%;
+  bottom: 78px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.pickup-entry {
+  font-size: 13px;
+  font-weight: 600;
+  color: #d9e8c8;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  animation: pickup-fade 2.6s ease-out forwards;
+}
+
+@keyframes pickup-fade {
+  0% { opacity: 0; transform: translateY(8px); }
+  8% { opacity: 1; transform: translateY(0); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+
 #damage-vignette {
   position: absolute;
   inset: 0;

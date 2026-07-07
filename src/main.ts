@@ -123,6 +123,12 @@ async function main(): Promise<void> {
   animals.onKill = (kind) => hud.showToast(`${STRINGS.animals[kind]} — ${STRINGS.toasts.kill.toLowerCase()}`);
   hollows.onPlayerHit = () => hud.damageFlash();
   hollows.onFirstStalk = () => hud.showToast(STRINGS.toasts.stalked);
+  // Every item gain in the game is an ADD_ITEM — one hook feeds the pickup log.
+  bus.subscribe((action) => {
+    if (action.type === 'ADD_ITEM') {
+      hud.pushPickup(action.itemId, STRINGS.items[action.itemId], action.count);
+    }
+  });
   interaction.isCaptured = () => placement.isBusy;
   interaction.onSleep = () => {
     hud.sleepFade();

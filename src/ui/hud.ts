@@ -47,6 +47,7 @@ export class Hud {
       <div id="toast"></div>
       <div id="sleep-fade"></div>
       <div id="damage-vignette"></div>
+      <div id="pickup-feed"></div>
       <div id="stats-bars">
         ${STAT_KEYS.map(
           (key) => `
@@ -173,6 +174,30 @@ export class Hud {
   /** H toggles the recipes/materials help overlay. */
   toggleHelp(): void {
     document.getElementById('help-menu')!.classList.toggle('hidden');
+  }
+
+  private lastPickup: { itemId: string; count: number; el: HTMLElement; at: number } | null = null;
+
+  /** "+2 Πέτρα" feed above the hotbar — rapid same-item gains merge into one line. */
+  pushPickup(itemId: string, label: string, count: number): void {
+    const feed = document.getElementById('pickup-feed')!;
+    const now = performance.now();
+    if (this.lastPickup && this.lastPickup.itemId === itemId && now - this.lastPickup.at < 1800 && this.lastPickup.el.isConnected) {
+      this.lastPickup.count += count;
+      this.lastPickup.at = now;
+      this.lastPickup.el.textContent = `+${this.lastPickup.count} ${label}`;
+      this.lastPickup.el.classList.remove('pickup-entry');
+      void this.lastPickup.el.offsetWidth; // restart the fade animation
+      this.lastPickup.el.classList.add('pickup-entry');
+      return;
+    }
+    const el = document.createElement('div');
+    el.className = 'pickup-entry';
+    el.textContent = `+${count} ${label}`;
+    feed.appendChild(el);
+    this.lastPickup = { itemId, count, el, at: now };
+    while (feed.children.length > 5) feed.firstChild!.remove();
+    setTimeout(() => el.remove(), 2600);
   }
 
   /** Red edge flash when the player takes a hit. */
