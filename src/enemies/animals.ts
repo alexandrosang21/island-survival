@@ -11,6 +11,7 @@
  * Loot and player damage still flow through the action bus.
  */
 import * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ActionBus } from '../core/actions';
 import { isNight } from '../core/GameState';
 import type { System } from '../core/loop';
@@ -175,6 +176,8 @@ export class AnimalSystem implements System {
     private structures: Structures,
     private bus: ActionBus,
     seed: number,
+    private rapier: typeof RAPIER,
+    private physicsWorld: RAPIER.World,
   ) {
     this.rand = mulberry32(seed ^ 0x3010f);
     // Initial population, away from the player's start.
@@ -259,6 +262,29 @@ export class AnimalSystem implements System {
     return best ? { id: best.id, kind: best.kind } : null;
   }
 
+  /** Nearest living animal within `radius` of a point (arrow impacts). */
+  hitTest(point: THREE.Vector3, radius: number): string | null {
+    for (const animal of this.animals.values()) {
+      if (animal.state === 'dead') continue;
+      this.tmp.copy(animal.pos);
+      this.tmp.y += 0.5;
+      if (this.tmp.distanceTo(point) < radius) return animal.id;
+    }
+    return null;
+  }
+
+  /** Nothing solid (wall, tree, terrain) between attacker and player. */
+  private hasLineOfSight(from: THREE.Vector3, px: number, py: number, pz: number): boolean {
+    const dist = Math.hypot(px - from.x, py - from.y, pz - from.z);
+    if (dist < 0.5) return true;
+    this.tmp.set((px - from.x) / dist, (py - from.y) / dist, (pz - from.z) / dist);
+    const ray = new this.rapier.Ray(
+      { x: from.x, y: from.y + 0.6, z: from.z },
+      { x: this.tmp.x, y: this.tmp.y, z: this.tmp.z },
+    );
+    return this.physicsWorld.castRay(ray, dist - 0.45, true) === null;
+  }
+
   damage(id: string, amount: number): void {
     const animal = this.animals.get(id);
     if (!animal || animal.state === 'dead') return;
@@ -331,9 +357,13 @@ export class AnimalSystem implements System {
         }
         animal.yaw = Math.atan2(px - animal.pos.x, pz - animal.pos.z);
         if (distToPlayer < def.attackRange && animal.attackTimer === 0) {
-          animal.attackTimer = def.attackCooldown;
-          this.bus.dispatch({ type: 'MODIFY_STATS', health: -def.attackDamage });
-          this.onPlayerHit?.();
+          // No biting through walls: a solid obstacle between blocks the hit.
+          const py = this.bus.state.player.pos[1] + 0.6;
+          if (this.hasLineOfSight(animal.pos, px, py, pz)) {
+            animal.attackTimer = def.attackCooldown;
+            this.bus.dispatch({ type: 'MODIFY_STATS', health: -def.attackDamage });
+            this.onPlayerHit?.();
+          }
         }
         break;
       }

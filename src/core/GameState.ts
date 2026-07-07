@@ -56,6 +56,10 @@ export interface WorldState {
   doorOpen: Record<string, boolean>;
   /** Chest contents per chest ID. */
   containers: Record<string, InventorySlot[]>;
+  /** Accumulated raid damage per placed-structure ID. */
+  structureDamage: Record<string, number>;
+  /** Day a bush was harvested — bushes regrow BUSH_REGROW_DAYS later. */
+  removedAtDay: Record<string, number>;
 }
 
 export interface LoreState {
@@ -103,6 +107,8 @@ export function createInitialState(seed: number): GameState {
       nextPlacedId: 1,
       doorOpen: {},
       containers: {},
+      structureDamage: {},
+      removedAtDay: {},
     },
     lore: { collectedFindings: [] },
   };
@@ -110,6 +116,12 @@ export function createInitialState(seed: number): GameState {
 
 /** Night begins ~19:10 (timeOfDay 0 = 06:00). Sleep & Hollow Ones key off this. */
 export const NIGHT_START = 0.54;
+
+/** Harvested bushes regrow after this many days (fiber/berries stay renewable). */
+export const BUSH_REGROW_DAYS = 3;
+
+/** Every Nth night is a raid night — the Hollow Ones attack the base. */
+export const RAID_NIGHT_INTERVAL = 5;
 
 export function isNight(state: GameState): boolean {
   return state.timeOfDay >= NIGHT_START;

@@ -202,6 +202,25 @@ export class Vegetation {
     }
   }
 
+  /**
+   * Restore objects whose IDs left the removed list (bush regrowth):
+   * re-show the instance and recreate its collider.
+   */
+  syncRegrown(removedIds: string[]): void {
+    const removedSet = new Set(removedIds);
+    for (const obj of this.objects.values()) {
+      if (!obj.removed || removedSet.has(obj.id)) continue;
+      obj.removed = false;
+      const mesh = this.meshes[obj.meshIndex];
+      this.setInstance(mesh, obj.instanceIndex, obj.position, obj.rotationY, obj.scale);
+      mesh.instanceMatrix.needsUpdate = true;
+      if (obj.kind === 'tree') obj.colliderHandle = this.createTrunkCollider(obj.position, obj.scale);
+      else if (obj.kind === 'rock') obj.colliderHandle = this.createRockCollider(obj.position, obj.scale, obj.scale <= 0.8);
+      else obj.colliderHandle = this.createBushSensor(obj.position, obj.scale);
+      this.handleToId.set(obj.colliderHandle, obj.id);
+    }
+  }
+
   /** Look up the world object a Rapier raycast hit. */
   objectByColliderHandle(handle: number): WorldObject | undefined {
     const id = this.handleToId.get(handle);

@@ -9,7 +9,7 @@ import { getHotbarStacks } from '../survival/crafting';
 import type { InteractionTarget } from '../player/interaction';
 import type { PlacementHudInfo } from '../building/placement';
 import { BUILD_DEFS, buildDefFor } from '../building/pieces';
-import { canAfford, RECIPES } from '../survival/crafting';
+import { canAfford, countItem, RECIPES } from '../survival/crafting';
 import { ITEM_DEFS } from '../survival/items';
 import { AUTOSAVE_SLOT, listSaves } from '../save/persistence';
 import { STRINGS } from './strings';
@@ -252,7 +252,7 @@ export class Hud {
       slotEl.querySelector('.slot-count')!.textContent = slot ? `×${slot.count}` : '';
     }
 
-    this.prompt.textContent = this.promptText(target, canSleep, placement);
+    this.prompt.textContent = this.promptText(target, canSleep, placement, state);
     this.updateBuildMenu(placement?.kind === 'menu', state);
 
     if (this.toastTimer > 0) {
@@ -275,6 +275,7 @@ export class Hud {
     target: InteractionTarget,
     canSleep: boolean,
     placement: PlacementHudInfo | null,
+    state?: GameState,
   ): string {
     if (placement?.kind === 'menu') return '';
     if (placement?.kind === 'ghost') {
@@ -288,7 +289,13 @@ export class Hud {
       }
       return text;
     }
-    if (!target) return canSleep ? STRINGS.prompts.sleep : '';
+    if (!target) {
+      if (canSleep) return STRINGS.prompts.sleep;
+      if (state?.player.equippedWeapon === 'bow_wood') {
+        return `${STRINGS.prompts.arrows} ×${countItem(state, 'arrow')} · ${STRINGS.prompts.shoot}`;
+      }
+      return '';
+    }
     switch (target.kind) {
       case 'drink':
         return `E — ${STRINGS.prompts.drink}`;
@@ -309,6 +316,7 @@ export class Hud {
       case 'bed':
         return `E — ${STRINGS.prompts.bed} · ${STRINGS.prompts.demolish}`;
       case 'piece':
+        if (target.damaged) return `E — ${STRINGS.prompts.repair} · ${STRINGS.prompts.demolish}`;
         return STRINGS.prompts.demolish;
       case 'harvest': {
         if (target.missingItem) return `${STRINGS.prompts.need} ${STRINGS.items[target.missingItem]}`;

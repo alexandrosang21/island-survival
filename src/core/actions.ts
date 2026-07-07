@@ -9,7 +9,8 @@ import { CONTAINER_SLOTS, INVENTORY_SLOTS, NIGHT_START } from './GameState';
 import { ITEM_DEFS, type ItemId } from '../survival/items';
 import { RECIPES, canAfford, countItem } from '../survival/crafting';
 import { isWeapon } from '../survival/items';
-import { BUILD_DEFS, buildDefFor, type BuildType } from '../building/pieces';
+import { BUILD_DEFS, buildDefFor, STRUCTURE_HP, type BuildType } from '../building/pieces';
+import { BUSH_REGROW_DAYS } from './GameState';
 
 export type Action =
   | { type: 'REMOVE_WORLD_OBJECT'; objectId: string }
@@ -26,6 +27,8 @@ export type Action =
   | { type: 'BUILD'; buildType: BuildType; pos: [number, number, number]; rotY: number }
   | { type: 'TOGGLE_DOOR'; objectId: string }
   | { type: 'DEMOLISH'; objectId: string }
+  | { type: 'DAMAGE_STRUCTURE'; objectId: string; damage: number }
+  | { type: 'REPAIR_STRUCTURE'; objectId: string }
   | { type: 'SET_SPAWN'; pos: [number, number, number] }
   | { type: 'STORE_ITEM'; containerId: string; itemId: ItemId; count: number }
   | { type: 'TAKE_ITEM'; containerId: string; itemId: ItemId; count: number }
@@ -66,6 +69,23 @@ function addToSlots(slots: InventorySlot[], itemId: ItemId, count: number, maxSl
   return remaining;
 }
 
+/** Bring back bushes harvested ≥ BUSH_REGROW_DAYS ago (fiber/berries renew). */
+function regrowBushes(state: GameState): void {
+  for (const [id, day] of Object.entries(state.world.removedAtDay)) {
+    if (state.day - day < BUSH_REGROW_DAYS) continue;
+    const idx = state.world.removedObjectIds.indexOf(id);
+    if (idx !== -1) state.world.removedObjectIds.splice(idx, 1);
+    delete state.world.removedAtDay[id];
+  }
+}
+
+/** Shared teardown for destroyed/demolished structures. */
+function deleteStructureRecords(state: GameState, objectId: string): void {
+  delete state.world.doorOpen[objectId];
+  delete state.world.containers[objectId];
+  delete state.world.structureDamage[objectId];
+}
+
 /** Remove up to `count` of an item from a slot list. Returns how many were removed. */
 function removeFromSlots(slots: InventorySlot[], itemId: ItemId, count: number): number {
   let remaining = count;
@@ -87,6 +107,10 @@ export function applyAction(state: GameState, action: Action): void {
         state.world.removedObjectIds.push(action.objectId);
       }
       delete state.world.objectDamage[action.objectId];
+      // Bushes are renewable — remember when they were harvested.
+      if (action.objectId.startsWith('bush_')) {
+        state.world.removedAtDay[action.objectId] = state.day;
+      }
       break;
 
     case 'DAMAGE_WORLD_OBJECT':
@@ -105,6 +129,7 @@ export function applyAction(state: GameState, action: Action): void {
       while (state.timeOfDay >= 1) {
         state.timeOfDay -= 1;
         state.day += 1;
+        regrowBushes(state);
       }
       break;
     }
@@ -151,6 +176,30 @@ export function applyAction(state: GameState, action: Action): void {
       state.spawn = action.pos;
       break;
 
+    case 'DAMAGE_STRUCTURE': {
+      const obj = state.world.placedObjects.find((o) => o.id === action.objectId);
+      if (!obj) break;
+      const total = (state.world.structureDamage[obj.id] ?? 0) + action.damage;
+      const maxHp = STRUCTURE_HP[obj.type] ?? 100;
+      if (total < maxHp) {
+        state.world.structureDamage[obj.id] = total;
+        break;
+      }
+      // Destroyed: no refund, chest contents are lost to the raid.
+      state.world.placedObjects.splice(state.world.placedObjects.indexOf(obj), 1);
+      deleteStructureRecords(state, obj.id);
+      break;
+    }
+
+    case 'REPAIR_STRUCTURE': {
+      const obj = state.world.placedObjects.find((o) => o.id === action.objectId);
+      if (!obj || !(state.world.structureDamage[obj.id] > 0)) break;
+      if (countItem(state, 'log') < 1) break;
+      applyAction(state, { type: 'REMOVE_ITEM', itemId: 'log', count: 1 });
+      delete state.world.structureDamage[obj.id];
+      break;
+    }
+
     case 'DEMOLISH': {
       const idx = state.world.placedObjects.findIndex((o) => o.id === action.objectId);
       if (idx === -1) break;
@@ -158,8 +207,7 @@ export function applyAction(state: GameState, action: Action): void {
       // A chest must be emptied first — its contents would be lost.
       if (obj.type === 'chest' && (state.world.containers[obj.id]?.length ?? 0) > 0) return;
       state.world.placedObjects.splice(idx, 1);
-      delete state.world.doorOpen[obj.id];
-      delete state.world.containers[obj.id];
+      deleteStructureRecords(state, obj.id);
       // Refund half the build cost (campfires burn their kit — no refund).
       const def = BUILD_DEFS.find((d) => d.type === obj.type);
       if (def) {
@@ -235,6 +283,7 @@ export function applyAction(state: GameState, action: Action): void {
       // Only valid at night; sleeping always crosses midnight → next morning.
       if (state.timeOfDay < NIGHT_START) break;
       state.day += 1;
+      regrowBushes(state);
       state.timeOfDay = 0.021; // ~06:30
       const s = state.survival;
       s.energy = 100;

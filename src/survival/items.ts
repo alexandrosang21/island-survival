@@ -5,7 +5,7 @@
 export type ItemId =
   | 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone'
   | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled'
-  | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood';
+  | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood' | 'bow_wood' | 'arrow';
 
 export interface ItemDef {
   id: ItemId;
@@ -49,7 +49,12 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   meat_cooked: { id: 'meat_cooked', stack: 6, consumable: { hunger: 38 } },
   hide: { id: 'hide', stack: 10 },
   club_wood: { id: 'club_wood', stack: 1 },
+  bow_wood: { id: 'bow_wood', stack: 1 },
+  arrow: { id: 'arrow', stack: 15 },
 };
+
+export const BOW_DAMAGE = 26;
+export const ARROW_SPEED = 30;
 
 /** Melee damage by best weapon in inventory (checked in this order). */
 export const WEAPON_DAMAGE: Array<{ itemId: ItemId; damage: number }> = [
@@ -58,8 +63,9 @@ export const WEAPON_DAMAGE: Array<{ itemId: ItemId; damage: number }> = [
 ];
 export const BARE_HANDS_DAMAGE = 8;
 
+/** Equippable weapons: melee list + the bow (ranged, handled separately). */
 export function isWeapon(itemId: ItemId): boolean {
-  return WEAPON_DAMAGE.some((w) => w.itemId === itemId);
+  return itemId === 'bow_wood' || WEAPON_DAMAGE.some((w) => w.itemId === itemId);
 }
 
 /**

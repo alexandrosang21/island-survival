@@ -16,8 +16,9 @@
  * flows through the action bus. They drop nothing — they dissolve.
  */
 import * as THREE from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ActionBus } from '../core/actions';
-import { isNight } from '../core/GameState';
+import { isNight, RAID_NIGHT_INTERVAL } from '../core/GameState';
 import type { System } from '../core/loop';
 import type { Terrain } from '../world/terrain';
 import type { Structures } from '../building/structures';
@@ -25,7 +26,7 @@ import type { CaveMouths } from '../world/caves';
 import { mulberry32 } from '../world/rng';
 import { HealthBar } from './healthBar';
 
-type HollowState = 'emerge' | 'stalk' | 'approach' | 'frozen' | 'dissolve';
+type HollowState = 'emerge' | 'stalk' | 'approach' | 'frozen' | 'smash' | 'dissolve';
 
 const HP = 70;
 const STALK_SPEED = 2.0;
@@ -55,6 +56,10 @@ interface Hollow {
   dissolveTimer: number;
   repositionAfterDissolve: boolean;
   circleDir: 1 | -1;
+  /** Raid-night spawns skip stalking and go for the base. */
+  raider: boolean;
+  /** Structure currently being smashed (raid / blocked path). */
+  targetStructureId: string | null;
   moving: boolean;
   swayPhase: number;
   mesh: THREE.Group;
@@ -117,6 +122,8 @@ export class HollowSystem implements System {
   onPlayerHit: (() => void) | null = null;
   /** Fired once per night, when the first stalker takes position. */
   onFirstStalk: (() => void) | null = null;
+  /** Fired at nightfall of a raid night. */
+  onRaidStart: (() => void) | null = null;
 
   private hollows = new Map<string, Hollow>();
   private nextId = 0;
@@ -132,13 +139,28 @@ export class HollowSystem implements System {
     private caves: CaveMouths,
     private bus: ActionBus,
     seed: number,
+    private rapier: typeof RAPIER,
+    private physicsWorld: RAPIER.World,
   ) {
     this.rand = mulberry32(seed ^ 0x4011);
   }
 
   update(dt: number): void {
     const night = isNight(this.bus.state);
-    if (night && !this.wasNight) this.stalkNotifiedTonight = false;
+    if (night && !this.wasNight) {
+      this.stalkNotifiedTonight = false;
+      // Raid night: every Nth day, if the player has built anything.
+      if (
+        this.bus.state.day % RAID_NIGHT_INTERVAL === 0 &&
+        this.bus.state.world.placedObjects.length > 0
+      ) {
+        const findings = this.bus.state.lore.collectedFindings.length;
+        const raiders = Math.min(MAX_ACTIVE, 2 + Math.floor(findings / 2));
+        const [rx, , rz] = this.bus.state.player.pos;
+        for (let i = 0; i < raiders; i++) this.spawn(rx, rz, true);
+        this.onRaidStart?.();
+      }
+    }
     this.wasNight = night;
 
     const [px, , pz] = this.bus.state.player.pos;
@@ -193,6 +215,17 @@ export class HollowSystem implements System {
       }
       h.healthBar.update(dt, camera);
     }
+  }
+
+  /** Nearest living hollow within `radius` of a point (arrow impacts). */
+  hitTest(point: THREE.Vector3, radius: number): string | null {
+    for (const h of this.hollows.values()) {
+      if (h.state === 'dissolve') continue;
+      this.tmp.copy(h.pos);
+      this.tmp.y += 1.1;
+      if (this.tmp.distanceTo(point) < radius) return h.id;
+    }
+    return null;
   }
 
   findTarget(eye: THREE.Vector3, dir: THREE.Vector3, range = 3.2): { id: string } | null {
@@ -255,7 +288,19 @@ export class HollowSystem implements System {
     switch (h.state) {
       case 'emerge':
         h.yaw = Math.atan2(px - h.pos.x, pz - h.pos.z);
-        this.step(h, STALK_SPEED, dt);
+        this.step(h, h.raider ? APPROACH_SPEED : STALK_SPEED, dt);
+        if (h.raider && dist < 45) {
+          // Raiders go straight for the base.
+          const target = this.structures.nearestStructureTo(px, pz, 45);
+          if (target) {
+            h.targetStructureId = target;
+            h.state = 'smash';
+          } else {
+            h.state = 'approach';
+            h.stateTimer = 60;
+          }
+          break;
+        }
         if (dist < STALK_RING_MAX + 3) {
           h.state = 'stalk';
           h.stateTimer = (8 + this.rand() * 12) * (1 - this.boldness() * 0.6);
@@ -314,9 +359,45 @@ export class HollowSystem implements System {
         if (dist < ATTACK_RANGE) {
           h.moving = false;
           if (h.attackTimer === 0) {
+            const blocker = this.lineOfSightBlocker(h, px, pz);
+            if (blocker === null) {
+              h.attackTimer = ATTACK_COOLDOWN;
+              this.bus.dispatch({ type: 'MODIFY_STATS', health: -ATTACK_DAMAGE });
+              this.onPlayerHit?.();
+            } else if (blocker) {
+              // A wall stands between it and you — it turns on the wall.
+              h.targetStructureId = blocker;
+              h.state = 'smash';
+            }
+          }
+        } else {
+          this.step(h, APPROACH_SPEED, dt);
+        }
+        break;
+      }
+
+      case 'smash': {
+        const targetPos = h.targetStructureId
+          ? this.structures.positionOf(h.targetStructureId)
+          : undefined;
+        if (!targetPos) {
+          // Destroyed (or demolished) — pick the next piece of the base, else the player.
+          h.targetStructureId = this.structures.nearestStructureTo(h.pos.x, h.pos.z, 30);
+          if (!h.targetStructureId) {
+            h.state = 'approach';
+            h.stateTimer = 30;
+          }
+          break;
+        }
+        const sd = Math.hypot(h.pos.x - targetPos.x, h.pos.z - targetPos.z);
+        h.yaw = Math.atan2(targetPos.x - h.pos.x, targetPos.z - h.pos.z);
+        if (sd < 2.4) {
+          h.moving = false;
+          if (h.attackTimer === 0) {
             h.attackTimer = ATTACK_COOLDOWN;
-            this.bus.dispatch({ type: 'MODIFY_STATS', health: -ATTACK_DAMAGE });
-            this.onPlayerHit?.();
+            this.bus.dispatch({
+              type: 'DAMAGE_STRUCTURE', objectId: h.targetStructureId!, damage: 10,
+            });
           }
         } else {
           this.step(h, APPROACH_SPEED, dt);
@@ -324,6 +405,21 @@ export class HollowSystem implements System {
         break;
       }
     }
+  }
+
+  /**
+   * null = clear shot; a structure id = that structure blocks the hit;
+   * '' = blocked by something unbreakable (terrain, tree).
+   */
+  private lineOfSightBlocker(h: Hollow, px: number, pz: number): string | null {
+    const py = this.bus.state.player.pos[1] + 0.6;
+    const from = { x: h.pos.x, y: h.pos.y + 1.2, z: h.pos.z };
+    const dist = Math.hypot(px - from.x, py - from.y, pz - from.z);
+    if (dist < 0.5) return null;
+    const dir = { x: (px - from.x) / dist, y: (py - from.y) / dist, z: (pz - from.z) / dist };
+    const hit = this.physicsWorld.castRay(new this.rapier.Ray(from, dir), dist - 0.45, true);
+    if (!hit) return null;
+    return this.structures.structureIdByColliderHandle(hit.collider.handle) ?? '';
   }
 
   /** Move forward along yaw with slope/water/fire avoidance. */
@@ -353,10 +449,10 @@ export class HollowSystem implements System {
 
   // ---------- lifecycle ----------
 
-  private spawn(px: number, pz: number): void {
-    // LORE: they come out of the cave mouths; fall back to the dark treeline
-    // when no mouth is in range.
-    const cave = this.caves.nearestBeyond(px, pz, 25, 140);
+  private spawn(px: number, pz: number, raider = false): void {
+    // LORE: they come out of the cave mouths; raiders and cave-less areas
+    // use the dark treeline instead.
+    const cave = raider ? null : this.caves.nearestBeyond(px, pz, 25, 140);
     let x: number;
     let z: number;
     if (cave) {
@@ -364,7 +460,7 @@ export class HollowSystem implements System {
       z = cave.z + (this.rand() - 0.5) * 4;
     } else {
       const angle = this.rand() * Math.PI * 2;
-      const dist = 35 + this.rand() * 15;
+      const dist = raider ? 28 + this.rand() * 10 : 35 + this.rand() * 15;
       x = px + Math.sin(angle) * dist;
       z = pz + Math.cos(angle) * dist;
     }
@@ -389,6 +485,8 @@ export class HollowSystem implements System {
       dissolveTimer: 0,
       repositionAfterDissolve: false,
       circleDir: this.rand() > 0.5 ? 1 : -1,
+      raider,
+      targetStructureId: null,
       moving: false,
       swayPhase: this.rand() * 10,
       mesh: group,

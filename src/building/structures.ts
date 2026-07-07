@@ -113,9 +113,10 @@ export class Structures {
         if (newest && !this.structures.has(newest.id)) this.add(newest);
       } else if (action.type === 'TOGGLE_DOOR') {
         this.applyDoorState(action.objectId);
-      } else if (action.type === 'DEMOLISH') {
-        // The reducer may refuse (unknown id, non-empty chest) — only tear
-        // down visuals when the object is really gone from the state.
+      } else if (action.type === 'DEMOLISH' || action.type === 'DAMAGE_STRUCTURE') {
+        // The reducer may refuse (unknown id, non-empty chest) or the damage
+        // may not be lethal — only tear down visuals when the object is
+        // really gone from the state.
         if (!state.world.placedObjects.some((o) => o.id === action.objectId)) {
           this.remove(action.objectId);
         }
@@ -129,6 +130,24 @@ export class Structures {
 
   typeOf(id: string): PlacedObjectType | undefined {
     return this.structures.get(id)?.type;
+  }
+
+  positionOf(id: string): THREE.Vector3 | undefined {
+    return this.structures.get(id)?.pos;
+  }
+
+  /** Nearest structure of any type to (x, z) within maxDist, or null. */
+  nearestStructureTo(x: number, z: number, maxDist: number): string | null {
+    let best: string | null = null;
+    let bestD = maxDist;
+    for (const s of this.structures.values()) {
+      const d = Math.hypot(x - s.pos.x, z - s.pos.z);
+      if (d < bestD) {
+        best = s.id;
+        bestD = d;
+      }
+    }
+    return best;
   }
 
   /** Distance from (x, z) to the nearest structure of the given types. */

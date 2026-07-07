@@ -32,6 +32,18 @@ export function buildDefFor(type: BuildType): BuildDef {
   return BUILD_DEFS.find((d) => d.type === type)!;
 }
 
+/** Raid HP per structure type (destroyed when damage reaches it). */
+export const STRUCTURE_HP: Record<string, number> = {
+  foundation: 200,
+  wall: 120,
+  wall_door: 110,
+  wall_window: 110,
+  roof: 100,
+  chest: 60,
+  bed: 60,
+  campfire: 50,
+};
+
 /** Axis-aligned local collider boxes; rotated by the piece's rotY at spawn. */
 export interface ColliderBox {
   half: [number, number, number];

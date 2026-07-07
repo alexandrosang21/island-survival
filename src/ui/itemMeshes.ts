@@ -101,6 +101,27 @@ export function buildItemUnit(itemId: ItemId): THREE.Group {
       }
       break;
     }
+    case 'bow_wood': {
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.014, 5, 10, Math.PI), mat(0x7a5c39));
+      bow.rotation.set(-Math.PI / 2, 0, 0.4);
+      bow.position.y = 0.02;
+      g.add(bow);
+      const string = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.31, 3), mat(0xd8cfae));
+      string.rotation.set(Math.PI / 2, 0, 0.4 + Math.PI / 2);
+      string.position.y = 0.02;
+      g.add(string);
+      break;
+    }
+    case 'arrow': {
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 4), mat(0x8a6a42));
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.y = 0.01;
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.05, 4), mat(0x8b8578));
+      tip.rotation.z = -Math.PI / 2;
+      tip.position.set(0.17, 0.01, 0);
+      g.add(shaft, tip);
+      break;
+    }
     case 'axe_stone': {
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.38, 6), mat(0x7a5c39));
       handle.rotation.z = Math.PI / 2 - 0.35;

@@ -50,6 +50,8 @@ export const STRINGS = {
     meat_cooked: 'Ψητό κρέας',
     hide: 'Δέρμα',
     club_wood: 'Ρόπαλο',
+    bow_wood: 'Ξύλινο τόξο',
+    arrow: 'Βέλος',
   } satisfies Record<ItemId, string>,
 
   animals: {
@@ -79,6 +81,9 @@ export const STRINGS = {
     chest: 'Άνοιξε την αποθήκη',
     bed: 'Όρισε σημείο επανεμφάνισης',
     demolish: 'X — Γκρέμισμα',
+    repair: 'Επισκευή (1 Κορμός)',
+    arrows: 'Βέλη',
+    shoot: 'κλικ — ρίξε',
   },
 
   saves: {
@@ -148,6 +153,9 @@ export const STRINGS = {
     cooked: 'Το κρέας ψήθηκε!',
     kill: 'Λάφυρα στο σακίδιο',
     stalked: 'Τα τζιτζίκια σώπασαν... Κάτι σε παρακολουθεί.',
+    raid: 'Το σήμα δυνάμωσε. Έρχονται για τη βάση σου.',
+    noArrows: 'Δεν έχεις βέλη.',
+    repaired: 'Επισκευάστηκε.',
     morning: 'Ξημέρωσε.',
     spawnSet: 'Σημείο επανεμφάνισης ορίστηκε.',
     chestNotEmpty: 'Άδειασε πρώτα την αποθήκη.',

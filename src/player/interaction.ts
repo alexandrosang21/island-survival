@@ -19,7 +19,8 @@ import type { PlayerController } from './controller';
 import {
   BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, isWeapon, type ItemId,
 } from '../survival/items';
-import { getHotbarStacks, hasItem } from '../survival/crafting';
+import { countItem, getHotbarStacks, hasItem } from '../survival/crafting';
+import type { ArrowSystem } from './archery';
 import { STRINGS } from '../ui/strings';
 
 const REACH = 3.6;
@@ -47,8 +48,8 @@ export type InteractionTarget =
   | { kind: 'door'; id: string; open: boolean }
   | { kind: 'chest'; id: string }
   | { kind: 'bed'; id: string }
-  /** Plain structural piece (wall/foundation/roof) — demolish only. */
-  | { kind: 'piece'; id: string }
+  /** Plain structural piece (wall/foundation/roof) — repair/demolish. */
+  | { kind: 'piece'; id: string; damaged: boolean }
   | null;
 
 export class InteractionSystem implements System {
@@ -77,6 +78,7 @@ export class InteractionSystem implements System {
     private structures: Structures,
     private animals: AnimalSystem,
     private hollows: HollowSystem,
+    private archery: ArrowSystem,
     private terrain: Terrain,
     private player: PlayerController,
     private input: Input,
@@ -107,7 +109,21 @@ export class InteractionSystem implements System {
     // Consume both every tick so neither stays queued while the other fires.
     const clickPressed = this.input.consumeClick();
     const keyPressed = this.input.consumeKey('KeyE');
-    const pressed = clickPressed || keyPressed;
+
+    // With the bow equipped, click looses an arrow; E stays melee/interact.
+    const bowEquipped = this.bus.state.player.equippedWeapon === 'bow_wood';
+    if (bowEquipped && clickPressed && this.cooldown === 0) {
+      if (countItem(this.bus.state, 'arrow') > 0) {
+        this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: 'arrow', count: 1 });
+        this.archery.shoot(this.eye.clone(), this.dir.clone());
+        this.cooldown = 0.75;
+      } else {
+        this.onNotify?.(STRINGS.toasts.noArrows);
+        this.cooldown = 0.4;
+      }
+    }
+
+    const pressed = keyPressed || (clickPressed && !bowEquipped);
     if (pressed && this.cooldown === 0 && this.target) {
       this.act(this.target);
     }
@@ -181,7 +197,14 @@ export class InteractionSystem implements System {
         break;
       }
       case 'piece':
-        return; // nothing on E — X demolishes
+        if (!target.damaged) return; // X demolishes; E only repairs
+        if (countItem(this.bus.state, 'log') < 1) {
+          this.onNotify?.(`${STRINGS.prompts.need} ${STRINGS.items.log}`);
+          return;
+        }
+        this.bus.dispatch({ type: 'REPAIR_STRUCTURE', objectId: target.id });
+        this.onNotify?.(STRINGS.toasts.repaired);
+        break;
     }
     this.cooldown = HIT_COOLDOWN;
   }
@@ -232,7 +255,11 @@ export class InteractionSystem implements System {
           case 'bed':
             return { kind: 'bed', id: structureId };
           default:
-            return { kind: 'piece', id: structureId };
+            return {
+              kind: 'piece',
+              id: structureId,
+              damaged: (this.bus.state.world.structureDamage[structureId] ?? 0) > 0,
+            };
         }
       }
     }

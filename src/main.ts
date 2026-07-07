@@ -18,6 +18,7 @@ import { Water } from './world/water';
 import { Vegetation } from './world/vegetation';
 import { PlayerController } from './player/controller';
 import { InteractionSystem } from './player/interaction';
+import { ArrowSystem } from './player/archery';
 import { StatsSystem } from './survival/stats';
 import { Structures } from './building/structures';
 import { PlacementSystem } from './building/placement';
@@ -92,16 +93,22 @@ async function main(): Promise<void> {
   const structures = new Structures(rapier, physicsWorld, bus);
   scene.add(structures.group);
 
-  const animals = new AnimalSystem(terrain, structures, bus, state.seed);
+  const animals = new AnimalSystem(terrain, structures, bus, state.seed, rapier, physicsWorld);
   scene.add(animals.group);
 
   const caves = new CaveMouths(terrain, rapier, physicsWorld, state.seed);
   scene.add(caves.group);
-  const hollows = new HollowSystem(terrain, structures, caves, bus, state.seed);
+  const hollows = new HollowSystem(
+    terrain, structures, caves, bus, state.seed, rapier, physicsWorld,
+  );
   scene.add(hollows.group);
 
+  const archery = new ArrowSystem(terrain, animals, hollows);
+  scene.add(archery.group);
+
   const interaction = new InteractionSystem(
-    rapier, physicsWorld, vegetation, structures, animals, hollows, terrain, player, input, bus,
+    rapier, physicsWorld, vegetation, structures, animals, hollows, archery,
+    terrain, player, input, bus,
   );
   const stats = new StatsSystem(bus, player);
   const placement = new PlacementSystem(scene, terrain, player, input, bus);
@@ -123,6 +130,15 @@ async function main(): Promise<void> {
   animals.onKill = (kind) => hud.showToast(`${STRINGS.animals[kind]} — ${STRINGS.toasts.kill.toLowerCase()}`);
   hollows.onPlayerHit = () => hud.damageFlash();
   hollows.onFirstStalk = () => hud.showToast(STRINGS.toasts.stalked);
+  hollows.onRaidStart = () => hud.showToast(STRINGS.toasts.raid);
+  // Bush regrowth: re-show restored vegetation when the day rolls over.
+  let lastDay = state.day;
+  bus.subscribe(() => {
+    if (state.day !== lastDay) {
+      lastDay = state.day;
+      vegetation.syncRegrown(state.world.removedObjectIds);
+    }
+  });
   // Every item gain in the game is an ADD_ITEM — one hook feeds the pickup log.
   bus.subscribe((action) => {
     if (action.type === 'ADD_ITEM') {
@@ -216,6 +232,7 @@ async function main(): Promise<void> {
   loop.addSystem(interaction);
   loop.addSystem(animals);
   loop.addSystem(hollows);
+  loop.addSystem(archery);
   loop.addSystem(stats);
   loop.addSystem(dayNight);
 
