@@ -8,6 +8,7 @@ import type { GameState, InventorySlot, PlacedObjectType } from './GameState';
 import { CONTAINER_SLOTS, INVENTORY_SLOTS, NIGHT_START } from './GameState';
 import { ITEM_DEFS, type ItemId } from '../survival/items';
 import { RECIPES, canAfford, countItem } from '../survival/crafting';
+import { isWeapon } from '../survival/items';
 import { BUILD_DEFS, buildDefFor, type BuildType } from '../building/pieces';
 
 export type Action =
@@ -18,6 +19,7 @@ export type Action =
   | { type: 'ADD_ITEM'; itemId: ItemId; count: number }
   | { type: 'REMOVE_ITEM'; itemId: ItemId; count: number }
   | { type: 'MODIFY_STATS'; health?: number; hunger?: number; thirst?: number; energy?: number }
+  | { type: 'EQUIP'; itemId: ItemId | null }
   | { type: 'STATS_TICK'; dt: number; sprinting: boolean }
   | { type: 'CRAFT'; recipeId: string }
   | { type: 'PLACE_OBJECT'; objectType: PlacedObjectType; pos: [number, number, number]; rotY: number }
@@ -132,6 +134,14 @@ export function applyAction(state: GameState, action: Action): void {
       if (leftover > 0) addToSlots(container, action.itemId, leftover, CONTAINER_SLOTS);
       break;
     }
+
+    case 'EQUIP':
+      // null unequips; otherwise it must be a weapon the player carries.
+      if (action.itemId === null) state.player.equippedWeapon = null;
+      else if (isWeapon(action.itemId) && countItem(state, action.itemId) > 0) {
+        state.player.equippedWeapon = action.itemId;
+      }
+      break;
 
     case 'TOGGLE_DOOR':
       state.world.doorOpen[action.objectId] = !state.world.doorOpen[action.objectId];

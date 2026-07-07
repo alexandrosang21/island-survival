@@ -141,6 +141,12 @@
   border-color: rgba(182, 207, 78, 0.8);
 }
 
+.hotbar-slot.equipped {
+  border-color: rgba(255, 196, 90, 0.95);
+  box-shadow: 0 0 8px rgba(255, 196, 90, 0.45);
+  background: rgba(80, 60, 20, 0.45);
+}
+
 .slot-key {
   position: absolute;
   top: 2px;

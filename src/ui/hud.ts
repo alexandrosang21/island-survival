@@ -4,7 +4,8 @@
  * pointer lock is released.
  */
 import type { GameState } from '../core/GameState';
-import { INVENTORY_SLOTS } from '../core/GameState';
+import { HOTBAR_SLOTS } from '../core/GameState';
+import { getHotbarStacks } from '../survival/crafting';
 import type { InteractionTarget } from '../player/interaction';
 import type { PlacementHudInfo } from '../building/placement';
 import { BUILD_DEFS, buildDefFor } from '../building/pieces';
@@ -56,7 +57,7 @@ export class Hud {
         ).join('')}
       </div>
       <div id="hotbar">
-        ${Array.from({ length: INVENTORY_SLOTS }, (_, i) => `
+        ${Array.from({ length: HOTBAR_SLOTS }, (_, i) => `
           <div class="hotbar-slot"><span class="slot-key">${i + 1}</span><span class="slot-name"></span><span class="slot-count"></span></div>`).join('')}
       </div>
       <div id="build-menu" class="hidden">
@@ -215,11 +216,13 @@ export class Hud {
       el.classList.toggle('stat-low', value < 20);
     }
 
+    const hotbar = getHotbarStacks(state);
     for (let i = 0; i < this.hotbarSlots.length; i++) {
       const slotEl = this.hotbarSlots[i];
-      const slot = state.inventory[i];
+      const slot = hotbar[i];
       slotEl.classList.toggle('filled', !!slot);
       slotEl.classList.toggle('consumable', !!slot && !!ITEM_DEFS[slot.itemId].consumable);
+      slotEl.classList.toggle('equipped', !!slot && slot.itemId === state.player.equippedWeapon);
       slotEl.querySelector('.slot-name')!.textContent = slot ? STRINGS.items[slot.itemId] : '';
       slotEl.querySelector('.slot-count')!.textContent = slot ? `×${slot.count}` : '';
     }

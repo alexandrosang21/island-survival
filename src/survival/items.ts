@@ -58,6 +58,19 @@ export const WEAPON_DAMAGE: Array<{ itemId: ItemId; damage: number }> = [
 ];
 export const BARE_HANDS_DAMAGE = 8;
 
+export function isWeapon(itemId: ItemId): boolean {
+  return WEAPON_DAMAGE.some((w) => w.itemId === itemId);
+}
+
+/**
+ * Only usable items occupy hotbar slots: consumables, placeables, weapons.
+ * Raw materials (logs, stones, fiber, hide...) live in the bag alone.
+ */
+export function isHotbarItem(itemId: ItemId): boolean {
+  const def = ITEM_DEFS[itemId];
+  return !!def.consumable || !!def.placeable || isWeapon(itemId);
+}
+
 export interface HarvestRule {
   /** Hits needed before the object breaks and drops loot. */
   hp: number;

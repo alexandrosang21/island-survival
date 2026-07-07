@@ -9,6 +9,8 @@ export interface PlayerState {
   pos: [number, number, number];
   yaw: number;
   pitch: number;
+  /** Weapon toggled active from the hotbar; null = auto-best when attacking. */
+  equippedWeapon: ItemId | null;
 }
 
 export interface SurvivalStats {
@@ -78,7 +80,10 @@ export interface GameState {
   lore: LoreState;
 }
 
-export const INVENTORY_SLOTS = 8;
+/** Total bag capacity (materials & everything — shown on the Σακίδιο cloth). */
+export const INVENTORY_SLOTS = 24;
+/** Hotbar slots — a FILTERED view of the bag: only usable items claim one. */
+export const HOTBAR_SLOTS = 8;
 export const CONTAINER_SLOTS = 12;
 
 export function createInitialState(seed: number): GameState {
@@ -87,7 +92,7 @@ export function createInitialState(seed: number): GameState {
     seed,
     day: 1,
     timeOfDay: 0.08, // early morning
-    player: { pos: [0, 5, 0], yaw: 0, pitch: 0 },
+    player: { pos: [0, 5, 0], yaw: 0, pitch: 0, equippedWeapon: null },
     spawn: [0, 5, 0],
     survival: { health: 100, hunger: 90, thirst: 85, energy: 100 },
     inventory: [],

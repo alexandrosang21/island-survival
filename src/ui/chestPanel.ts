@@ -25,12 +25,14 @@ export class ChestPanel {
       if (!row || !this.chestId) return;
       const { side, item, count } = row.dataset;
       if (!side || !item || !count) return;
-      this.bus.dispatch({
-        type: side === 'chest' ? 'TAKE_ITEM' : 'STORE_ITEM',
+      const transfer = {
         containerId: this.chestId,
         itemId: item as InventorySlot['itemId'],
         count: Number(count),
-      });
+      };
+      this.bus.dispatch(
+        side === 'chest' ? { type: 'TAKE_ITEM', ...transfer } : { type: 'STORE_ITEM', ...transfer },
+      );
       this.render();
     });
   }

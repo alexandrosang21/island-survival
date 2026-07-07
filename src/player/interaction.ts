@@ -17,9 +17,9 @@ import type { AnimalSystem, AnimalKind } from '../enemies/animals';
 import type { HollowSystem } from '../enemies/hollows';
 import type { PlayerController } from './controller';
 import {
-  BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, type ItemId,
+  BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, isWeapon, type ItemId,
 } from '../survival/items';
-import { hasItem } from '../survival/crafting';
+import { getHotbarStacks, hasItem } from '../survival/crafting';
 import { STRINGS } from '../ui/strings';
 
 const REACH = 3.6;
@@ -266,6 +266,13 @@ export class InteractionSystem implements System {
   }
 
   private weaponDamage(): number {
+    // Explicitly equipped weapon wins (as long as it's still carried);
+    // otherwise fall back to the best weapon in the bag.
+    const equipped = this.bus.state.player.equippedWeapon;
+    if (equipped && hasItem(this.bus.state, equipped)) {
+      const w = WEAPON_DAMAGE.find((e) => e.itemId === equipped);
+      if (w) return w.damage;
+    }
     for (const w of WEAPON_DAMAGE) {
       if (hasItem(this.bus.state, w.itemId)) return w.damage;
     }
@@ -284,13 +291,20 @@ export class InteractionSystem implements System {
   }
 
   private consumeHotbarKeys(): void {
+    const hotbar = getHotbarStacks(this.bus.state);
     for (let i = 0; i < 8; i++) {
       if (!this.input.consumeKey(`Digit${i + 1}`)) continue;
-      const slot = this.bus.state.inventory[i];
+      const slot = hotbar[i];
       if (!slot) continue;
       const def = ITEM_DEFS[slot.itemId];
       if (def.placeable) {
         this.onPlaceRequest?.(slot.itemId);
+        continue;
+      }
+      if (isWeapon(slot.itemId)) {
+        // Toggle equip.
+        const current = this.bus.state.player.equippedWeapon;
+        this.bus.dispatch({ type: 'EQUIP', itemId: current === slot.itemId ? null : slot.itemId });
         continue;
       }
       const c = def.consumable;

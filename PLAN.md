@@ -69,6 +69,7 @@
 - [ ] Ήχοι/μουσική για tension, intro cutscene κειμένου
 
 ## Φάση 7 — Polish (backlog)
+- [ ] Full equip system: ορατό όπλο/εργαλείο στο χέρι + animations (v1 υπάρχει ήδη: 24-slot σακίδιο, hotbar μόνο με χρησιμοποιήσιμα — φαγώσιμα/όπλα/τοποθετήσιμα — και toggle-equip όπλου από το πλήκτρο του με highlight· ο EQUIP περνά από τον reducer)
 - [ ] Καιρός (βροχή → πέφτει θερμοκρασία), εποχές
 - [ ] Ψάρεμα, καλλιέργειες
 - [ ] Gamepad support, touch controls για tablet/κινητό, settings menu (γραφικά/ήχος/ευαισθησία)

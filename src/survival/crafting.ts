@@ -3,8 +3,9 @@
  * A recipe crafts when the items placed in the cloth's center form EXACTLY
  * its ingredient multiset. Partial (subset) placements produce hints.
  */
-import type { GameState } from '../core/GameState';
-import type { ItemId } from './items';
+import type { GameState, InventorySlot } from '../core/GameState';
+import { HOTBAR_SLOTS } from '../core/GameState';
+import { isHotbarItem, type ItemId } from './items';
 
 export interface Recipe {
   id: string;
@@ -93,6 +94,11 @@ export function findHint(centerItems: ItemId[]): { recipe: Recipe; missing: Item
     if (missing.length > 0) return { recipe, missing };
   }
   return null;
+}
+
+/** The hotbar view: first usable stacks from the bag, in bag order. */
+export function getHotbarStacks(state: GameState): InventorySlot[] {
+  return state.inventory.filter((slot) => isHotbarItem(slot.itemId)).slice(0, HOTBAR_SLOTS);
 }
 
 export function canAfford(state: GameState, cost: Array<{ itemId: ItemId; count: number }>): boolean {
