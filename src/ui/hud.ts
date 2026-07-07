@@ -272,6 +272,8 @@ export class Hud {
         return canSleep ? STRINGS.prompts.sleep : `${STRINGS.prompts.campfire} · ${STRINGS.prompts.demolish}`;
       case 'animal':
         return `E/κλικ — ${STRINGS.prompts.attack} ${STRINGS.animals[target.animal]}`;
+      case 'hollow':
+        return `E/κλικ — ${STRINGS.prompts.attack} ${STRINGS.hollow}`;
       case 'door':
         return `E — ${target.open ? STRINGS.prompts.doorClose : STRINGS.prompts.doorOpen} · ${STRINGS.prompts.demolish}`;
       case 'chest':

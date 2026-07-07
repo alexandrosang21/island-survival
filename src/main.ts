@@ -22,6 +22,8 @@ import { StatsSystem } from './survival/stats';
 import { Structures } from './building/structures';
 import { PlacementSystem } from './building/placement';
 import { AnimalSystem } from './enemies/animals';
+import { HollowSystem } from './enemies/hollows';
+import { CaveMouths } from './world/caves';
 import { BackpackView } from './ui/backpack';
 import { ChestPanel } from './ui/chestPanel';
 import { Hud } from './ui/hud';
@@ -93,8 +95,13 @@ async function main(): Promise<void> {
   const animals = new AnimalSystem(terrain, structures, bus, state.seed);
   scene.add(animals.group);
 
+  const caves = new CaveMouths(terrain, rapier, physicsWorld, state.seed);
+  scene.add(caves.group);
+  const hollows = new HollowSystem(terrain, structures, caves, bus, state.seed);
+  scene.add(hollows.group);
+
   const interaction = new InteractionSystem(
-    rapier, physicsWorld, vegetation, structures, animals, terrain, player, input, bus,
+    rapier, physicsWorld, vegetation, structures, animals, hollows, terrain, player, input, bus,
   );
   const stats = new StatsSystem(bus, player);
   const placement = new PlacementSystem(scene, terrain, player, input, bus);
@@ -114,6 +121,8 @@ async function main(): Promise<void> {
   interaction.onOpenChest = (chestId) => chestPanel.open(chestId);
   animals.onPlayerHit = () => hud.damageFlash();
   animals.onKill = (kind) => hud.showToast(`${STRINGS.animals[kind]} — ${STRINGS.toasts.kill.toLowerCase()}`);
+  hollows.onPlayerHit = () => hud.damageFlash();
+  hollows.onFirstStalk = () => hud.showToast(STRINGS.toasts.stalked);
   interaction.isCaptured = () => placement.isBusy;
   interaction.onSleep = () => {
     hud.sleepFade();
@@ -162,7 +171,8 @@ async function main(): Promise<void> {
       water.updateVisual(renderDt);
       dayNight.updateVisual(camera.position);
       structures.updateVisual(renderDt);
-      animals.updateVisual(renderDt);
+      animals.updateVisual(renderDt, camera);
+      hollows.updateVisual(renderDt, camera);
       physicsDebug.update();
       hud.update(
         renderDt, dayNight.clockText, state, interaction.target,
@@ -199,6 +209,7 @@ async function main(): Promise<void> {
   loop.addSystem(placement); // before interaction: owns E/click while placing
   loop.addSystem(interaction);
   loop.addSystem(animals);
+  loop.addSystem(hollows);
   loop.addSystem(stats);
   loop.addSystem(dayNight);
 

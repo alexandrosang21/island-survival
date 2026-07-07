@@ -14,6 +14,7 @@ import type { Terrain } from '../world/terrain';
 import type { Vegetation, WorldObjectKind } from '../world/vegetation';
 import type { Structures } from '../building/structures';
 import type { AnimalSystem, AnimalKind } from '../enemies/animals';
+import type { HollowSystem } from '../enemies/hollows';
 import type { PlayerController } from './controller';
 import {
   BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, type ItemId,
@@ -42,6 +43,7 @@ export type InteractionTarget =
   | { kind: 'fill' }
   | { kind: 'campfire'; id: string; canBoil: boolean; canCook: boolean }
   | { kind: 'animal'; id: string; animal: AnimalKind }
+  | { kind: 'hollow'; id: string }
   | { kind: 'door'; id: string; open: boolean }
   | { kind: 'chest'; id: string }
   | { kind: 'bed'; id: string }
@@ -74,6 +76,7 @@ export class InteractionSystem implements System {
     private vegetation: Vegetation,
     private structures: Structures,
     private animals: AnimalSystem,
+    private hollows: HollowSystem,
     private terrain: Terrain,
     private player: PlayerController,
     private input: Input,
@@ -160,6 +163,11 @@ export class InteractionSystem implements System {
       case 'animal':
         this.animals.damage(target.id, this.weaponDamage());
         break;
+      case 'hollow': {
+        const [px, , pz] = this.bus.state.player.pos;
+        this.hollows.damage(target.id, this.weaponDamage(), px, pz);
+        break;
+      }
       case 'door':
         this.bus.dispatch({ type: 'TOGGLE_DOOR', objectId: target.id });
         break;
@@ -229,7 +237,9 @@ export class InteractionSystem implements System {
       }
     }
 
-    // No static object in reach — an animal in the aim cone?
+    // No static object in reach — a Hollow One or animal in the aim cone?
+    const hollow = this.hollows.findTarget(this.eye, this.dir);
+    if (hollow) return { kind: 'hollow', id: hollow.id };
     const animal = this.animals.findTarget(this.eye, this.dir);
     if (animal) return { kind: 'animal', id: animal.id, animal: animal.kind };
 

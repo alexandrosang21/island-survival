@@ -56,6 +56,11 @@ export interface WorldState {
   containers: Record<string, InventorySlot[]>;
 }
 
+export interface LoreState {
+  /** Finding IDs the player has collected (Phase 6). Drives Hollow One escalation. */
+  collectedFindings: string[];
+}
+
 export interface GameState {
   version: 1;
   seed: number;
@@ -70,6 +75,7 @@ export interface GameState {
   /** Hotbar-sized inventory for Phase 2 v1 (the Σακίδιο expands this later). */
   inventory: InventorySlot[];
   world: WorldState;
+  lore: LoreState;
 }
 
 export const INVENTORY_SLOTS = 8;
@@ -93,6 +99,7 @@ export function createInitialState(seed: number): GameState {
       doorOpen: {},
       containers: {},
     },
+    lore: { collectedFindings: [] },
   };
 }
 

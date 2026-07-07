@@ -18,6 +18,7 @@ import type { Terrain } from '../world/terrain';
 import type { Structures } from '../building/structures';
 import { mulberry32 } from '../world/rng';
 import type { ItemId } from '../survival/items';
+import { HealthBar } from './healthBar';
 
 export type AnimalKind = 'rabbit' | 'deer' | 'boar' | 'wolf';
 type AnimalState = 'idle' | 'wander' | 'flee' | 'chase' | 'dead';
@@ -37,6 +38,8 @@ interface AnimalDef {
   nightOnly: boolean;
   /** Terrain band the kind spawns in (biotope). */
   spawnHeight: [number, number];
+  /** Health bar hover height. */
+  barHeight: number;
 }
 
 const DEFS: Record<AnimalKind, AnimalDef> = {
@@ -44,25 +47,25 @@ const DEFS: Record<AnimalKind, AnimalDef> = {
     hp: 12, walkSpeed: 1.3, runSpeed: 5.2, triggerRadius: 9,
     attackDamage: 0, attackRange: 0, attackCooldown: 0, giveUpRange: 0,
     loot: [{ itemId: 'meat_raw', count: 1 }],
-    cap: 10, nightOnly: false, spawnHeight: [1.5, 12],
+    cap: 10, nightOnly: false, spawnHeight: [1.5, 12], barHeight: 0.75,
   },
   deer: {
     hp: 35, walkSpeed: 1.7, runSpeed: 6.6, triggerRadius: 13,
     attackDamage: 0, attackRange: 0, attackCooldown: 0, giveUpRange: 0,
     loot: [{ itemId: 'meat_raw', count: 2 }, { itemId: 'hide', count: 1 }],
-    cap: 8, nightOnly: false, spawnHeight: [2.5, 20],
+    cap: 8, nightOnly: false, spawnHeight: [2.5, 20], barHeight: 2.0,
   },
   boar: {
     hp: 55, walkSpeed: 1.4, runSpeed: 6.0, triggerRadius: 0,
     attackDamage: 12, attackRange: 1.9, attackCooldown: 1.3, giveUpRange: 32,
     loot: [{ itemId: 'meat_raw', count: 2 }, { itemId: 'hide', count: 1 }],
-    cap: 6, nightOnly: false, spawnHeight: [2.5, 22],
+    cap: 6, nightOnly: false, spawnHeight: [2.5, 22], barHeight: 1.2,
   },
   wolf: {
     hp: 40, walkSpeed: 1.9, runSpeed: 6.9, triggerRadius: 26,
     attackDamage: 9, attackRange: 1.8, attackCooldown: 1.1, giveUpRange: 45,
     loot: [{ itemId: 'meat_raw', count: 1 }, { itemId: 'hide', count: 1 }],
-    cap: 3, nightOnly: true, spawnHeight: [2, 24],
+    cap: 3, nightOnly: true, spawnHeight: [2, 24], barHeight: 1.35,
   },
 };
 
@@ -86,6 +89,7 @@ interface Animal {
   bobPhase: number;
   mesh: THREE.Group;
   flashMats: THREE.MeshStandardMaterial[];
+  healthBar: HealthBar;
 }
 
 function buildAnimalMesh(kind: AnimalKind): { group: THREE.Group; mats: THREE.MeshStandardMaterial[] } {
@@ -213,9 +217,10 @@ export class AnimalSystem implements System {
     }
   }
 
-  /** Per render frame: sync meshes, bob, flash, death sink. */
-  updateVisual(dt: number): void {
+  /** Per render frame: sync meshes, bob, flash, health bars, death sink. */
+  updateVisual(dt: number, camera: THREE.Camera): void {
     for (const animal of this.animals.values()) {
+      animal.healthBar.update(dt, camera);
       const mesh = animal.mesh;
       mesh.position.copy(animal.pos);
       if (animal.state === 'dead') {
@@ -259,9 +264,19 @@ export class AnimalSystem implements System {
     if (!animal || animal.state === 'dead') return;
     animal.hp -= amount;
     animal.flashTimer = 0.25;
+    animal.healthBar.ping(animal.hp / DEFS[animal.kind].hp);
     if (animal.hp <= 0) {
       this.kill(animal, true);
       return;
+    }
+    // Hit reaction: shove away from the player.
+    const [px, , pz] = this.bus.state.player.pos;
+    this.tmp.set(animal.pos.x - px, 0, animal.pos.z - pz);
+    if (this.tmp.lengthSq() > 0) {
+      this.tmp.normalize().multiplyScalar(0.6);
+      animal.pos.x += this.tmp.x;
+      animal.pos.z += this.tmp.z;
+      animal.pos.y = this.terrain.heightAt(animal.pos.x, animal.pos.z);
     }
     // Prey bolts; boars and wolves turn on you.
     animal.state = DEFS[animal.kind].attackDamage > 0 ? 'chase' : 'flee';
@@ -392,6 +407,9 @@ export class AnimalSystem implements System {
       if (h < def.spawnHeight[0] || h > def.spawnHeight[1]) continue;
       if (this.terrain.slopeAt(x, z) > 0.6) continue;
       const { group, mats } = buildAnimalMesh(kind);
+      const healthBar = new HealthBar();
+      healthBar.group.position.y = def.barHeight;
+      group.add(healthBar.group);
       const animal: Animal = {
         id: `${kind}_${this.nextId++}`,
         kind,
@@ -407,6 +425,7 @@ export class AnimalSystem implements System {
         bobPhase: 0,
         mesh: group,
         flashMats: mats,
+        healthBar,
       };
       group.position.copy(animal.pos);
       this.group.add(group);
