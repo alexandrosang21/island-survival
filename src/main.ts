@@ -236,6 +236,15 @@ async function main(): Promise<void> {
       backpack.update(renderDt, camera);
 
       renderer.render(scene, camera);
+
+      // Live renderer stats for the dev HUD (WebGPU and WebGL name them differently).
+      const info = renderer.info as unknown as {
+        render?: { drawCalls?: number; calls?: number; triangles?: number };
+      };
+      hud.perf = {
+        calls: info.render?.drawCalls ?? info.render?.calls ?? 0,
+        triangles: info.render?.triangles ?? 0,
+      };
     },
   );
   loop.addSystem(player);

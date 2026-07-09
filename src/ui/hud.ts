@@ -18,6 +18,8 @@ const STAT_KEYS = ['health', 'hunger', 'thirst', 'energy'] as const;
 
 export class Hud {
   onResume: (() => void) | null = null;
+  /** Set by main after each render: live renderer stats for the dev line. */
+  perf: { calls: number; triangles: number } | null = null;
   onSaveSlot: ((slot: number) => void) | null = null;
   onLoadSlot: ((slot: number) => void) | null = null;
   onDeleteSlot: ((slot: number) => void) | null = null;
@@ -228,9 +230,14 @@ export class Hud {
     this.fpsTimer += renderDt;
     if (this.fpsTimer >= 0.5) {
       const fps = Math.round(this.frames / this.fpsTimer);
+      const ms = ((this.fpsTimer / this.frames) * 1000).toFixed(1);
       this.frames = 0;
       this.fpsTimer = 0;
-      this.devStats.textContent = `${fps} fps · ${this.backend}`;
+      let line = `${fps} fps · ${ms}ms · ${this.backend}`;
+      if (this.perf) {
+        line += ` · ${this.perf.calls} calls · ${Math.round(this.perf.triangles / 1000)}k tris`;
+      }
+      this.devStats.textContent = line;
     }
     this.clock.textContent = `${STRINGS.day} ${state.day} — ${clockText}`;
 

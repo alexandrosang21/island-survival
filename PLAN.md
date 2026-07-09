@@ -73,7 +73,7 @@
 - [ ] Καιρός (βροχή → πέφτει θερμοκρασία), εποχές
 - [ ] Ψάρεμα, καλλιέργειες
 - [ ] Gamepad support, touch controls για tablet/κινητό, settings menu (γραφικά/ήχος/ευαισθησία)
-- [ ] Optimization pass: LOD, texture atlases, chunked terrain
+- [ ] Optimization pass — μετρήσιμο πλέον από το dev HUD (fps · ms · draw calls · tris). Σειρά προτεραιότητας όταν οι μετρήσεις το ζητήσουν (στόχοι: <500 calls σε WebGL, <5ms render JS): (1) merge τα κουτιά κάθε δομικού piece σε 1-2 meshes με 2 κοινά materials (σήμερα κάθε κουτί = δικό του mesh+material → μεγάλη βάση = εκατοντάδες calls), (2) merge σώματα ζώων/Κούφιων σε 1 geometry το καθένα (κινούνται ολόσωμα — δωρεάν), (3) LOD βλάστησης, (4) στα GLB imports να διατηρηθεί το instancing (InstancedMesh, όχι scene.clone ανά δέντρο), texture atlases, chunked terrain
 
 ## Φάση 8 — Multiplayer Co-op (μελλοντικό, αλλά προετοιμασμένο)
 Στόχος: 2-4 φίλοι στο ίδιο νησί.
