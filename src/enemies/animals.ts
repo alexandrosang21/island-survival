@@ -273,6 +273,17 @@ export class AnimalSystem implements System {
     return null;
   }
 
+  /** Horizontal probe: a solid collider (wall, tree trunk) within a step ahead. */
+  private solidAhead(pos: THREE.Vector3, yaw: number): boolean {
+    const ray = new this.rapier.Ray(
+      { x: pos.x, y: pos.y + 0.55, z: pos.z },
+      { x: Math.sin(yaw), y: 0, z: Math.cos(yaw) },
+    );
+    return (
+      this.physicsWorld.castRay(ray, 0.9, true, this.rapier.QueryFilterFlags.EXCLUDE_SENSORS) !== null
+    );
+  }
+
   /** Nothing solid (wall, tree, terrain) between attacker and player. */
   private hasLineOfSight(from: THREE.Vector3, px: number, py: number, pz: number): boolean {
     const dist = Math.hypot(px - from.x, py - from.y, pz - from.z);
@@ -387,10 +398,12 @@ export class AnimalSystem implements System {
     const nx = animal.pos.x + stepX * 8; // probe ahead
     const nz = animal.pos.z + stepZ * 8;
 
-    // Slope/water avoidance + wolves refuse to approach campfires.
+    // Slope/water avoidance, solid obstacles (walls, trees — animals must
+    // not phase through geometry), and wolves refuse to approach campfires.
     const blocked =
       this.terrain.slopeAt(nx, nz) > 0.75 ||
       this.terrain.heightAt(nx, nz) < 0.6 ||
+      this.solidAhead(animal.pos, animal.yaw) ||
       (animal.kind === 'wolf' &&
         this.structures.nearestDistance(nx, nz, ['campfire']) < FIRE_FEAR_RADIUS);
     if (blocked) {

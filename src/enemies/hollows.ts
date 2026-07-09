@@ -422,12 +422,35 @@ export class HollowSystem implements System {
     return this.structures.structureIdByColliderHandle(hit.collider.handle) ?? '';
   }
 
-  /** Move forward along yaw with slope/water/fire avoidance. */
+  /** Move forward along yaw with slope/water/fire/solid-obstacle avoidance. */
   private step(h: Hollow, speed: number, dt: number): void {
     let stepX = Math.sin(h.yaw) * speed * dt;
     let stepZ = Math.cos(h.yaw) * speed * dt;
     const nx = h.pos.x + stepX * 8;
     const nz = h.pos.z + stepZ * 8;
+
+    // A wall in the way? It does not walk through — it turns on the wall.
+    const wallRay = new this.rapier.Ray(
+      { x: h.pos.x, y: h.pos.y + 1.0, z: h.pos.z },
+      { x: Math.sin(h.yaw), y: 0, z: Math.cos(h.yaw) },
+    );
+    const solidHit = this.physicsWorld.castRay(
+      wallRay, 0.9, true, this.rapier.QueryFilterFlags.EXCLUDE_SENSORS,
+    );
+    if (solidHit) {
+      const structureId = this.structures.structureIdByColliderHandle(solidHit.collider.handle);
+      if (structureId && h.state !== 'smash') {
+        h.targetStructureId = structureId;
+        h.state = 'smash';
+        return;
+      }
+      h.moving = false;
+      if (h.state !== 'smash') {
+        h.yaw += (this.rand() > 0.5 ? 1 : -1) * (Math.PI / 2 + this.rand());
+      }
+      return;
+    }
+
     const blocked =
       this.terrain.slopeAt(nx, nz) > 0.8 ||
       this.terrain.heightAt(nx, nz) < 0.6 ||

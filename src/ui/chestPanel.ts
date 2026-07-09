@@ -13,6 +13,11 @@ export class ChestPanel {
   onClose: (() => void) | null = null;
 
   private chestId: string | null = null;
+
+  /** For main to auto-close the panel if a raid destroys this chest. */
+  get currentChestId(): string | null {
+    return this.chestId;
+  }
   private el: HTMLElement;
 
   constructor(private bus: ActionBus) {

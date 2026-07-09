@@ -44,17 +44,26 @@ export class Water {
     this.group.add(lake);
   }
 
-  /** Called per render frame — animates gentle sea swell. */
+  /**
+   * Called per render frame — animates gentle sea swell. Normals come from
+   * the analytic wave derivatives (computeVertexNormals over the whole grid
+   * every frame was the single biggest CPU cost in the render loop).
+   */
   updateVisual(dt: number): void {
     this.time += dt;
     const pos = this.seaGeo.attributes.position as THREE.BufferAttribute;
+    const nor = this.seaGeo.attributes.normal as THREE.BufferAttribute;
     const t = this.time;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      pos.setY(i, Math.sin(x * 0.02 + t * 0.9) * 0.22 + Math.cos(z * 0.025 + t * 0.7) * 0.18);
+      const phaseX = x * 0.02 + t * 0.9;
+      const phaseZ = z * 0.025 + t * 0.7;
+      pos.setY(i, Math.sin(phaseX) * 0.22 + Math.cos(phaseZ) * 0.18);
+      // normal ∝ (-∂y/∂x, 1, -∂y/∂z); slopes are tiny so it is already ~unit.
+      nor.setXYZ(i, -0.0044 * Math.cos(phaseX), 1, 0.0045 * Math.sin(phaseZ));
     }
     pos.needsUpdate = true;
-    this.seaGeo.computeVertexNormals();
+    nor.needsUpdate = true;
   }
 }

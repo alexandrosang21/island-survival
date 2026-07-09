@@ -120,6 +120,10 @@ async function main(): Promise<void> {
   chestPanel.onClose = () => input.requestPointerLock();
 
   stats.onDeath = () => {
+    // Any open modal dies with you.
+    backpack.close(false);
+    chestPanel.close();
+    placement.cancel();
     player.teleport(new THREE.Vector3(...state.spawn));
     hud.showToast(STRINGS.death);
   };
@@ -219,6 +223,14 @@ async function main(): Promise<void> {
       }
       if (backpack.isOpen && input.consumeKey('Escape')) backpack.close(true);
       if (chestPanel.isOpen && (input.consumeKey('Escape') || input.consumeKey('KeyE'))) {
+        chestPanel.close();
+      }
+      // The chest might be destroyed (raid) while its panel is open.
+      if (
+        chestPanel.isOpen &&
+        chestPanel.currentChestId &&
+        !state.world.placedObjects.some((o) => o.id === chestPanel.currentChestId)
+      ) {
         chestPanel.close();
       }
       backpack.update(renderDt, camera);
