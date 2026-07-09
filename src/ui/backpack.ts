@@ -34,19 +34,48 @@ interface Pick {
   itemId?: ItemId;
 }
 
-const CLOTH_W = 1.7;
-const CLOTH_H = 1.3;
-const CLOTH_DISTANCE = 1.7;
+const CLOTH_W = 2.6;
+const CLOTH_H = 1.9;
+const CLOTH_DISTANCE = 2.1;
 const MAX_VISIBLE_UNITS = 6;
 const MAX_CENTER_ITEMS = 6;
 const CENTER_RADIUS = 0.16;
+/** Narrower FOV while the cloth is open — leaning in over the backpack. */
+const OPEN_FOV = 58;
 
-/** Pile anchor points around the cloth edge, leaving the center free. */
-const ANCHORS: Array<[number, number]> = [
-  [-0.58, -0.4], [-0.2, -0.45], [0.2, -0.45], [0.58, -0.4],
-  [-0.58, 0.4], [-0.2, 0.45], [0.2, 0.45], [0.58, 0.4],
-  [-0.72, -0.12], [0.72, -0.12], [-0.72, 0.15], [0.72, 0.15],
-  [-0.4, -0.18], [0.4, -0.18], [-0.4, 0.2], [0.4, 0.2],
+/**
+ * Every item type owns a PERMANENT spot on the cloth (muscle memory — the
+ * axe is always right, the logs always top-left), spaced ≥0.5m so piles
+ * never overlap. Grouped: materials top, storage left, tools/weapons right
+ * and inner, food & water bottom. The center stays free for crafting.
+ */
+const ITEM_ANCHORS: Partial<Record<ItemId, [number, number]>> = {
+  // materials — top row
+  log: [-1.0, -0.72],
+  stick: [-0.5, -0.72],
+  stone: [0, -0.72],
+  fiber: [0.5, -0.72],
+  rope: [1.0, -0.72],
+  // storage/misc — left column
+  hide: [-1.05, -0.25],
+  campfire_kit: [-1.05, 0.25],
+  // tools & weapons — inner ring + right column
+  axe_stone: [-0.55, -0.3],
+  club_wood: [0.55, -0.3],
+  bow_wood: [-0.55, 0.3],
+  arrow: [0.55, 0.3],
+  container_empty: [1.05, -0.25],
+  container_water: [1.05, 0.25],
+  // food & drink — bottom row
+  container_boiled: [-1.0, 0.72],
+  berries: [-0.5, 0.72],
+  meat_raw: [0, 0.72],
+  meat_cooked: [0.5, 0.72],
+};
+
+/** Spare spots for future item types not yet in ITEM_ANCHORS. */
+const SPARE_ANCHORS: Array<[number, number]> = [
+  [1.0, 0.72], [-1.05, -0.72], [1.05, -0.72], [-1.05, 0.72], [1.05, 0.72],
 ];
 
 const easeOut = (k: number) => 1 - (1 - k) ** 3;
@@ -65,6 +94,8 @@ export class BackpackView {
   private matched: Recipe | null = null;
   private tweens: Tween[] = [];
   private savedPitch = 0;
+  private savedFov = 72;
+  private cameraRef: THREE.PerspectiveCamera | null = null;
   private raycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2();
   private tooltip: HTMLElement;
@@ -113,7 +144,7 @@ export class BackpackView {
     const cx = px - Math.sin(yaw) * CLOTH_DISTANCE;
     const cz = pz - Math.cos(yaw) * CLOTH_DISTANCE;
     let ground = this.terrain.heightAt(cx, cz);
-    for (const [dx, dz] of [[-0.7, -0.5], [0.7, -0.5], [-0.7, 0.5], [0.7, 0.5]]) {
+    for (const [dx, dz] of [[-1.3, -0.95], [1.3, -0.95], [-1.3, 0.95], [1.3, 0.95]]) {
       ground = Math.max(ground, this.terrain.heightAt(cx + dx, cz + dz));
     }
     this.root.position.set(cx, ground + 0.03, cz);
@@ -131,6 +162,11 @@ export class BackpackView {
     const targetPitch = -Math.atan2(camera.position.y - this.root.position.y, CLOTH_DISTANCE);
     this.tweenPitch(targetPitch);
 
+    // Lean in: narrower FOV makes the cloth fill the screen while open.
+    this.cameraRef = camera;
+    this.savedFov = camera.fov;
+    this.tweenFov(camera, OPEN_FOV);
+
     this.root.scale.setScalar(0.85);
     this.tweens.push({
       t: 0, dur: 0.25,
@@ -145,6 +181,7 @@ export class BackpackView {
     this.tooltip.style.display = 'none';
     this.setHovered(null);
     this.tweenPitch(this.savedPitch);
+    if (this.cameraRef) this.tweenFov(this.cameraRef, this.savedFov);
     if (relock) this.input.requestPointerLock();
   }
 
@@ -248,7 +285,7 @@ export class BackpackView {
     this.centerUnits.splice(idx, 1);
     delete mesh.userData.pick; // no longer clickable mid-flight
 
-    const anchor = ANCHORS[this.anchorIndex.get(itemId) ?? 0];
+    const anchor = this.anchorFor(itemId);
     this.tweenPos(mesh, new THREE.Vector3(anchor[0], 0.02, anchor[1]), 0.3, () => {
       this.centerGroup.remove(mesh);
       this.rebuildStacks();
@@ -312,10 +349,9 @@ export class BackpackView {
       if (!seen.includes(slot.itemId)) seen.push(slot.itemId);
     }
     for (const itemId of seen) {
-      if (!this.anchorIndex.has(itemId)) this.anchorIndex.set(itemId, this.anchorIndex.size % ANCHORS.length);
       const count = this.availableCount(itemId);
       if (count <= 0) continue;
-      const [ax, az] = ANCHORS[this.anchorIndex.get(itemId)!];
+      const [ax, az] = this.anchorFor(itemId);
       const group = new THREE.Group();
       group.userData.pick = { type: 'stack', itemId } satisfies Pick;
       group.position.set(ax, 0.02, az);
@@ -430,6 +466,28 @@ export class BackpackView {
   private tweenPitch(to: number): void {
     const from = this.player.pitch;
     this.tweens.push({ t: 0, dur: 0.35, apply: (k) => (this.player.pitch = from + (to - from) * k) });
+  }
+
+  private tweenFov(camera: THREE.PerspectiveCamera, to: number): void {
+    const from = camera.fov;
+    this.tweens.push({
+      t: 0,
+      dur: 0.35,
+      apply: (k) => {
+        camera.fov = from + (to - from) * k;
+        camera.updateProjectionMatrix();
+      },
+    });
+  }
+
+  /** Permanent per-item spot; unknown future items fall back to spare slots. */
+  private anchorFor(itemId: ItemId): [number, number] {
+    const fixed = ITEM_ANCHORS[itemId];
+    if (fixed) return fixed;
+    if (!this.anchorIndex.has(itemId)) {
+      this.anchorIndex.set(itemId, this.anchorIndex.size % SPARE_ANCHORS.length);
+    }
+    return SPARE_ANCHORS[this.anchorIndex.get(itemId)!];
   }
 
   private clearCenter(): void {
