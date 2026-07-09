@@ -2,7 +2,7 @@
 
 3D browser survival game (Three.js + Rapier + Supabase).
 
-**Live deploy**: https://forst.angelov.gr (Coolify, Dockerfile build pack, port 80 — auto-deploys από το `main`)
+**Live deploy**: https://forest.angelov.gr (Coolify, Dockerfile build pack, port 80 — auto-deploys από το `main`)
 
 ## Πώς ξεκινάς
 1. `npm install`
