@@ -19,6 +19,9 @@ const FOG_NIGHT = new THREE.Color(0x0d1524);
 const SUN_DISTANCE = 400;
 
 export class DayNightCycle implements System {
+  /** Settings master switch — combined with daylight in updateVisual. */
+  shadowsEnabled = true;
+
   private sun: THREE.DirectionalLight;
   private moon: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
@@ -88,7 +91,7 @@ export class DayNightCycle implements System {
     this.sun.target.position.copy(playerPos);
     this.sun.intensity = 2.6 * daylight;
     this.sun.color.setHex(0xfff2cc).lerp(new THREE.Color(0xff9a55), duskBand);
-    this.sun.castShadow = daylight > 0.02;
+    this.sun.castShadow = this.shadowsEnabled && daylight > 0.02;
 
     this.moon.position.copy(playerPos).addScaledVector(moonDir, SUN_DISTANCE);
     this.moon.target.position.copy(playerPos);

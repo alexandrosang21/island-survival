@@ -221,6 +221,16 @@
   opacity: 0.75;
 }
 
+.pause-row {
+  display: flex;
+  gap: 8px;
+}
+
+#pause-menu .pause-row button {
+  padding: 6px 16px;
+  font-size: 13px;
+}
+
 #saves {
   display: flex;
   flex-direction: column;
@@ -528,6 +538,139 @@
   pointer-events: none;
   white-space: nowrap;
   z-index: 5;
+}
+
+.menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgba(5, 10, 18, 0.62);
+  backdrop-filter: blur(3px);
+  color: #fff;
+  font-family: system-ui, sans-serif;
+}
+
+.menu-overlay.hidden {
+  display: none;
+}
+
+.game-title {
+  margin: 0;
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.8);
+}
+
+.game-subtitle {
+  margin: 0;
+  font-size: 16px;
+  opacity: 0.75;
+  letter-spacing: 0.04em;
+}
+
+.menu-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  min-width: 240px;
+}
+
+.menu-overlay button {
+  padding: 11px 30px;
+  font-size: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  cursor: pointer;
+}
+
+.menu-overlay button:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+#intro-screen {
+  background: rgba(3, 6, 12, 0.9);
+  cursor: pointer;
+}
+
+.intro-text {
+  max-width: 560px;
+  font-size: 18px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.intro-text p {
+  opacity: 0;
+  animation: intro-line 1.4s ease forwards;
+}
+
+@keyframes intro-line {
+  to { opacity: 0.92; }
+}
+
+.intro-hint {
+  font-size: 12px;
+  opacity: 0.5;
+  margin-top: 20px;
+}
+
+.death-title {
+  margin: 0;
+  font-size: 44px;
+  letter-spacing: 0.14em;
+  color: #d4544a;
+  text-shadow: 0 2px 16px rgba(120, 10, 10, 0.6);
+}
+
+#death-screen {
+  background: rgba(20, 4, 4, 0.72);
+}
+
+#settings-panel {
+  z-index: 9;
+}
+
+.settings-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 340px;
+}
+
+.settings-rows label {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  font-size: 14.5px;
+}
+
+.settings-rows input[type='range'] {
+  width: 150px;
+}
+
+.settings-rows span {
+  min-width: 44px;
+  text-align: right;
+  opacity: 0.75;
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-rows select {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 5px;
+  padding: 4px 8px;
 }
 
 #loading {

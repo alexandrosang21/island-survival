@@ -28,6 +28,8 @@ import { CaveMouths } from './world/caves';
 import { BackpackView } from './ui/backpack';
 import { ChestPanel } from './ui/chestPanel';
 import { Hud } from './ui/hud';
+import { Menus } from './ui/menus';
+import { loadSettings, type Settings } from './core/settings';
 import { STRINGS } from './ui/strings';
 import {
   AUTOSAVE_SLOT, clearActiveSlot, deleteSlot, loadActive, saveToSlot, setActiveSlot,
@@ -119,13 +121,26 @@ async function main(): Promise<void> {
   const chestPanel = new ChestPanel(bus);
   chestPanel.onClose = () => input.requestPointerLock();
 
+  // ---- Game shell: settings + title/intro/death screens ----
+  const settings = loadSettings();
+  const applySettings = (s: Settings) => {
+    player.sensitivity = s.sensitivity;
+    camera.fov = s.fov;
+    camera.updateProjectionMatrix();
+    dayNight.shadowsEnabled = s.shadows;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * s.pixelRatio);
+  };
+  const menus = new Menus(settings, applySettings);
+  applySettings(settings);
+
   stats.onDeath = () => {
     // Any open modal dies with you.
     backpack.close(false);
     chestPanel.close();
     placement.cancel();
     player.teleport(new THREE.Vector3(...state.spawn));
-    hud.showToast(STRINGS.death);
+    document.exitPointerLock();
+    menus.showDeath(state.day, () => input.requestPointerLock());
   };
   interaction.onNotify = (msg) => hud.showToast(msg);
   interaction.onPlaceRequest = (kit) => placement.begin(kit);
@@ -186,13 +201,22 @@ async function main(): Promise<void> {
   });
 
   const eyePos = new THREE.Vector3();
+  let menuOrbit = 0;
   const loop = new GameLoop(
     (cb) => renderer.setAnimationLoop(cb),
     (renderDt, alpha) => {
-      if (input.pointerLocked) player.applyLook();
-      camera.rotation.y = player.yaw;
-      camera.rotation.x = player.pitch;
-      camera.position.copy(player.getEyePosition(alpha, eyePos));
+      if (menus.cinematic) {
+        // Title/intro: slow cinematic orbit high above the island.
+        menuOrbit += renderDt;
+        const a = menuOrbit * 0.04;
+        camera.position.set(Math.sin(a) * 110, 52, Math.cos(a) * 110);
+        camera.lookAt(0, 10, 0);
+      } else {
+        if (input.pointerLocked) player.applyLook();
+        camera.rotation.y = player.yaw;
+        camera.rotation.x = player.pitch;
+        camera.position.copy(player.getEyePosition(alpha, eyePos));
+      }
 
       water.updateVisual(renderDt);
       dayNight.updateVisual(camera.position);
@@ -260,13 +284,33 @@ async function main(): Promise<void> {
   // Pause is tied to pointer lock: Esc releases the lock → menu appears.
   // Exception: the Σακίδιο needs a free cursor while the game keeps running.
   input.onLockChange = (locked) => {
-    if (!locked && (backpack.isOpen || chestPanel.isOpen)) return;
+    if (!locked && (backpack.isOpen || chestPanel.isOpen || menus.anyOpen)) return;
     loop.paused = !locked;
     hud.setPaused(!locked);
   };
   hud.onResume = () => input.requestPointerLock();
+  hud.onOpenSettings = () => menus.toggleSettings();
+  hud.onMainMenu = () => {
+    if (!isFresh || playedSeconds > 60) saveToSlot(state, AUTOSAVE_SLOT);
+    window.location.reload();
+  };
+  const startPlay = () => {
+    menus.hideTitle();
+    if (isFresh && playedSeconds < 1) menus.showIntro(() => input.requestPointerLock());
+    else input.requestPointerLock();
+  };
+  menus.onPlay = startPlay;
+  menus.onNewGame = () => {
+    if (!isFresh) {
+      if (!window.confirm(STRINGS.saves.confirmNew)) return;
+      clearActiveSlot();
+      window.location.reload();
+      return;
+    }
+    startPlay();
+  };
   renderer.domElement.addEventListener('click', () => {
-    if (!input.pointerLocked && !backpack.isOpen && !chestPanel.isOpen) {
+    if (!input.pointerLocked && !backpack.isOpen && !chestPanel.isOpen && !menus.anyOpen) {
       input.requestPointerLock();
     }
   });
@@ -277,9 +321,10 @@ async function main(): Promise<void> {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  // Start paused, showing the menu (doubles as the "click to play" screen).
+  // Boot into the title screen over the cinematic island orbit.
   loop.paused = true;
-  hud.setPaused(true);
+  hud.setPaused(false);
+  menus.showTitle(!isFresh);
   loop.start();
   loadingEl.classList.add('hidden');
   setTimeout(() => loadingEl.remove(), 600); // gone for good after the fade

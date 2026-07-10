@@ -24,6 +24,8 @@ export class PlayerController implements System {
   pitch = 0;
   /** True while actually running (moving + Shift + energy left) — drains energy. */
   isSprinting = false;
+  /** Mouse-look multiplier from the settings menu. */
+  sensitivity = 1;
 
   /** Public so raycasts (interaction) can exclude the player's own body. */
   readonly body: RAPIER.RigidBody;
@@ -117,8 +119,9 @@ export class PlayerController implements System {
   /** Render-rate mouse look. */
   applyLook(): void {
     const { dx, dy } = this.input.consumeMouseDelta();
-    this.yaw -= dx * MOUSE_SENSITIVITY;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * MOUSE_SENSITIVITY, -MAX_PITCH, MAX_PITCH);
+    const factor = MOUSE_SENSITIVITY * this.sensitivity;
+    this.yaw -= dx * factor;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * factor, -MAX_PITCH, MAX_PITCH);
   }
 
   /** Interpolated eye position for the camera (alpha ∈ [0,1] between ticks). */

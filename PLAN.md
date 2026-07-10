@@ -66,13 +66,21 @@
 - [ ] **Τοποθεσίες**: ναυάγιο (start), 3 ερευνητικά outposts, κεντρικός σταθμός "Σταθμός ΙΡΙΣ", 2 σπηλιές, bunker φινάλε — χειροποίητη τοποθέτηση πάνω στο procedural terrain
 - [ ] **Progression flags**: findings ξεκλειδώνουν πόρτες/κωδικούς → επόμενη τοποθεσία
 - [ ] **Φινάλε**: επισκευή ραδιοπομπού (χρειάζεται 3 εξαρτήματα από τις 3 τοποθεσίες) → επιλογή τέλους (βλ. LORE.md)
-- [ ] Ήχοι/μουσική για tension, intro cutscene κειμένου
+- [ ] Ήχοι/μουσική για tension (βλ. SOUNDS.md — custom ηχογραφήσεις) — intro cutscene κειμένου ✅ (μπήκε με το game shell: 4 γραμμές lore με σταδιακό fade σε νέο παιχνίδι)
+
+## Φάση 6.5 — Progression & Εξοπλισμός (design mapping — προς απόφαση)
+Ιδέες παίκτη (XP, ασπίδες κ.λπ.) χαρτογραφημένες σε υλοποιήσιμα κομμάτια:
+- [ ] **Πανοπλία από δέρματα**: δερμάτινο γιλέκο (4 δέρματα+2 σχοινιά, −25% damage), κράνος (2 δέρματα+1 σχοινί, −10%) — craft στο Σακίδιο, νέα equip slots δίπλα στο όπλο, φθείρονται με τα χτυπήματα
+- [ ] **Ασπίδα (ξύλινη)**: 2 κορμοί+1 δέρμα — δεξί κλικ block: μηδενίζει το χτύπημα, κοστίζει durability + λίγη ενέργεια (θέλει right-click input + block state στο controller)
+- [ ] **Tool tiers**: πέτρινο → **μεταλλικό** τσεκούρι/μαχαίρι από salvage (μεταλλικά κομμάτια ως loot στα lore locations της Φάσης 6 — δένει progression με εξερεύνηση)
+- [ ] **«XP»: απόφαση σχεδίασης** — 3 επιλογές: (Α) skill-by-use (τρέξιμο→stamina, κόψιμο→ταχύτερο chop), (Β) milestones/perks (επιβίωσε 5 νύχτες → +10 max energy, σκότωσε 10 λύκους → −10% damage από ζώα), (Γ) καθόλου XP (καθαρό survival). **Πρόταση: (Β) milestones** — ταιριάζει στο horror-survival χωρίς αριθμούς/levels που χαλάνε τον τόνο, και δένει με το journal της Φάσης 6 ως σελίδα «Στόχοι»
+- [ ] **Σελίδα στόχων/achievements στο journal (J)**: τρέχοντες στόχοι επιβίωσης + milestones που κερδήθηκαν
 
 ## Φάση 7 — Polish (backlog)
 - [ ] Full equip system: ορατό όπλο/εργαλείο στο χέρι + animations (v1 υπάρχει ήδη: 24-slot σακίδιο, hotbar μόνο με χρησιμοποιήσιμα — φαγώσιμα/όπλα/τοποθετήσιμα — και toggle-equip όπλου από το πλήκτρο του με highlight· ο EQUIP περνά από τον reducer)
 - [ ] Καιρός (βροχή → πέφτει θερμοκρασία), εποχές
 - [ ] Ψάρεμα, καλλιέργειες
-- [ ] Gamepad support, touch controls για tablet/κινητό, settings menu (γραφικά/ήχος/ευαισθησία)
+- [ ] Gamepad support, touch controls για tablet/κινητό — settings menu ✅ (ευαισθησία/FOV/σκιές/ανάλυση, persisted, από title & pause· ήχος μπαίνει με το audio pass). Game shell ✅: title screen με cinematic orbit, intro κειμένου, death screen, «Κεντρικό μενού»
 - [ ] Optimization pass — μετρήσιμο πλέον από το dev HUD (fps · ms · draw calls · tris). Σειρά προτεραιότητας όταν οι μετρήσεις το ζητήσουν (στόχοι: <500 calls σε WebGL, <5ms render JS): (1) merge τα κουτιά κάθε δομικού piece σε 1-2 meshes με 2 κοινά materials (σήμερα κάθε κουτί = δικό του mesh+material → μεγάλη βάση = εκατοντάδες calls), (2) merge σώματα ζώων/Κούφιων σε 1 geometry το καθένα (κινούνται ολόσωμα — δωρεάν), (3) LOD βλάστησης, (4) στα GLB imports να διατηρηθεί το instancing (InstancedMesh, όχι scene.clone ανά δέντρο), texture atlases, chunked terrain
 
 ## Φάση 8 — Multiplayer Co-op (μελλοντικό, αλλά προετοιμασμένο)

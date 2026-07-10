@@ -20,6 +20,8 @@ export class Hud {
   onResume: (() => void) | null = null;
   /** Set by main after each render: live renderer stats for the dev line. */
   perf: { calls: number; triangles: number } | null = null;
+  onOpenSettings: (() => void) | null = null;
+  onMainMenu: (() => void) | null = null;
   onSaveSlot: ((slot: number) => void) | null = null;
   onLoadSlot: ((slot: number) => void) | null = null;
   onDeleteSlot: ((slot: number) => void) | null = null;
@@ -104,6 +106,10 @@ export class Hud {
       <div id="pause-menu">
         <h1>${STRINGS.paused}</h1>
         <button id="resume-btn">${STRINGS.resume}</button>
+        <div class="pause-row">
+          <button id="pause-settings-btn">${STRINGS.menu.settings}</button>
+          <button id="pause-mainmenu-btn">${STRINGS.menu.mainMenu}</button>
+        </div>
         <div>
           <div id="controls-list">
             ${STRINGS.controls.map(([key, label]) => `<kbd>${key}</kbd><span>${label}</span>`).join('')}
@@ -129,6 +135,8 @@ export class Hud {
     this.devStats.textContent = `— fps · ${backend}`;
 
     hud.querySelector('#resume-btn')!.addEventListener('click', () => this.onResume?.());
+    hud.querySelector('#pause-settings-btn')!.addEventListener('click', () => this.onOpenSettings?.());
+    hud.querySelector('#pause-mainmenu-btn')!.addEventListener('click', () => this.onMainMenu?.());
     hud.querySelector('#new-game-btn')!.addEventListener('click', () => this.onNewGame?.());
     hud.querySelector('#save-rows')!.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-act]');
