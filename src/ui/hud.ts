@@ -247,7 +247,7 @@ export class Hud {
       }
       this.devStats.textContent = line;
     }
-    this.clock.textContent = `${STRINGS.day} ${state.day} — ${clockText}`;
+    this.clock.textContent = `${STRINGS.day} ${state.day} — ${clockText} · ${STRINGS.quests.level} ${state.progress.level}`;
 
     for (const key of STAT_KEYS) {
       const el = this.statFills.get(key)!;
@@ -334,7 +334,7 @@ export class Hud {
         if (target.damaged) return `E — ${STRINGS.prompts.repair} · ${STRINGS.prompts.demolish}`;
         return STRINGS.prompts.demolish;
       case 'harvest': {
-        if (target.missingItem) return `${STRINGS.prompts.need} ${STRINGS.items[target.missingItem]}`;
+        if (target.missingItem) return `${STRINGS.prompts.hold} ${STRINGS.items[target.missingItem]}`;
         const progress = target.hp > 1 ? ` (${target.hits}/${target.hp})` : '';
         return `E — ${STRINGS.prompts[target.objectKind]}${progress}`;
       }

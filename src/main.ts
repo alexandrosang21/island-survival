@@ -19,6 +19,9 @@ import { Vegetation } from './world/vegetation';
 import { PlayerController } from './player/controller';
 import { InteractionSystem } from './player/interaction';
 import { ArrowSystem } from './player/archery';
+import { Viewmodel } from './player/viewmodel';
+import { QuestsPanel } from './ui/questsPanel';
+import { QUESTS } from './survival/quests';
 import { StatsSystem } from './survival/stats';
 import { Structures } from './building/structures';
 import { PlacementSystem } from './building/placement';
@@ -133,6 +136,31 @@ async function main(): Promise<void> {
   const menus = new Menus(settings, applySettings);
   applySettings(settings);
 
+  // ---- Quests/XP + first-person viewmodel ----
+  scene.add(camera); // the held item is a child of the camera
+  const viewmodel = new Viewmodel(camera);
+  const questsPanel = new QuestsPanel();
+  interaction.onSwing = () => viewmodel.swing();
+  animals.onKill = (kind) => {
+    bus.dispatch({ type: 'RECORD_KILL', kind });
+    hud.showToast(`${STRINGS.animals[kind]} — ${STRINGS.toasts.kill.toLowerCase()}`);
+  };
+  hollows.onKill = () => bus.dispatch({ type: 'RECORD_KILL', kind: 'hollow' });
+  // Quest completion & level-up toasts: compare progress after every action.
+  let questCount = state.progress.completedQuests.length;
+  let knownLevel = state.progress.level;
+  bus.subscribe(() => {
+    while (questCount < state.progress.completedQuests.length) {
+      const id = state.progress.completedQuests[questCount++];
+      const quest = QUESTS.find((q) => q.id === id);
+      if (quest) hud.showToast(`✓ ${STRINGS.quests.questDone} ${quest.title} (+${quest.xp} XP)`);
+    }
+    if (state.progress.level > knownLevel) {
+      knownLevel = state.progress.level;
+      hud.showToast(`★ ${STRINGS.quests.levelUp} ${knownLevel}!`);
+    }
+  });
+
   stats.onDeath = () => {
     // Any open modal dies with you.
     backpack.close(false);
@@ -146,7 +174,6 @@ async function main(): Promise<void> {
   interaction.onPlaceRequest = (kit) => placement.begin(kit);
   interaction.onOpenChest = (chestId) => chestPanel.open(chestId);
   animals.onPlayerHit = () => hud.damageFlash();
-  animals.onKill = (kind) => hud.showToast(`${STRINGS.animals[kind]} — ${STRINGS.toasts.kill.toLowerCase()}`);
   hollows.onPlayerHit = () => hud.damageFlash();
   hollows.onFirstStalk = () => hud.showToast(STRINGS.toasts.stalked);
   hollows.onRaidStart = () => hud.showToast(STRINGS.toasts.raid);
@@ -231,6 +258,14 @@ async function main(): Promise<void> {
 
       if (input.consumeKey('F3')) physicsDebug.toggle();
       if (input.consumeKey('KeyH')) hud.toggleHelp();
+      if (input.consumeKey('KeyJ')) questsPanel.toggle(state);
+
+      viewmodel.setItem(state.player.equippedWeapon);
+      viewmodel.update(
+        renderDt,
+        input.pointerLocked &&
+          (input.isDown('KeyW') || input.isDown('KeyA') || input.isDown('KeyS') || input.isDown('KeyD')),
+      );
 
       if (!loop.paused) {
         playedSeconds += renderDt;

@@ -124,6 +124,8 @@ export class HollowSystem implements System {
   onFirstStalk: (() => void) | null = null;
   /** Fired at nightfall of a raid night. */
   onRaidStart: (() => void) | null = null;
+  /** Fired when the player fells one (not on dawn dissolves). */
+  onKill: (() => void) | null = null;
 
   private hollows = new Map<string, Hollow>();
   private nextId = 0;
@@ -251,6 +253,7 @@ export class HollowSystem implements System {
     h.flashTimer = 0.25;
     h.healthBar.ping(h.hp / HP);
     if (h.hp <= 0) {
+      this.onKill?.();
       this.startDissolve(h, false);
       return;
     }

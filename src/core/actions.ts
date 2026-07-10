@@ -9,6 +9,7 @@ import { CONTAINER_SLOTS, INVENTORY_SLOTS, NIGHT_START } from './GameState';
 import { ITEM_DEFS, type ItemId } from '../survival/items';
 import { RECIPES, canAfford, countItem } from '../survival/crafting';
 import { isWeapon } from '../survival/items';
+import { MAX_LEVEL, QUESTS, sprintDrainFactor, xpForNextLevel } from '../survival/quests';
 import { BUILD_DEFS, buildDefFor, STRUCTURE_HP, type BuildType } from '../building/pieces';
 import { BUSH_REGROW_DAYS } from './GameState';
 
@@ -33,6 +34,7 @@ export type Action =
   | { type: 'STORE_ITEM'; containerId: string; itemId: ItemId; count: number }
   | { type: 'TAKE_ITEM'; containerId: string; itemId: ItemId; count: number }
   | { type: 'SLEEP' }
+  | { type: 'RECORD_KILL'; kind: string }
   | { type: 'RESPAWN' };
 
 /** Real seconds per full in-game day (PLAN.md: 20 minutes). */
@@ -234,7 +236,10 @@ export function applyAction(state: GameState, action: Action): void {
       s.hunger = clamp01to100(s.hunger - HUNGER_RATE * dt);
       s.thirst = clamp01to100(s.thirst - THIRST_RATE * dt);
       s.energy = clamp01to100(
-        s.energy + (action.sprinting ? -ENERGY_SPRINT_DRAIN : ENERGY_REGEN) * dt,
+        s.energy +
+          (action.sprinting
+            ? -ENERGY_SPRINT_DRAIN * sprintDrainFactor(state.progress.level)
+            : ENERGY_REGEN) * dt,
       );
       let healthDelta = 0;
       if (s.hunger <= 0) healthDelta -= STARVATION_DAMAGE * dt;
@@ -292,6 +297,9 @@ export function applyAction(state: GameState, action: Action): void {
       break;
     }
 
+    case 'RECORD_KILL':
+      break; // handled entirely by trackProgress below
+
     case 'RESPAWN': {
       // Death penalty: wake up on the beach, half of every stack gone.
       state.player.pos = [...state.spawn];
@@ -301,6 +309,62 @@ export function applyAction(state: GameState, action: Action): void {
         .filter((slot) => slot.count > 0);
       break;
     }
+  }
+
+  trackProgress(state, action);
+}
+
+function bump(state: GameState, counter: string, amount = 1): void {
+  state.progress.counters[counter] = (state.progress.counters[counter] ?? 0) + amount;
+}
+
+/**
+ * Quests & XP: derive progress from the actions that already describe every
+ * world event, then award XP for newly completed quests and roll levels.
+ * Runs at the end of every applyAction (including nested ones like CRAFT's
+ * internal item moves — intended: those ARE crafting/collecting events).
+ */
+function trackProgress(state: GameState, action: Action): void {
+  switch (action.type) {
+    case 'REMOVE_WORLD_OBJECT':
+      if (action.objectId.startsWith('tree_')) bump(state, 'tree');
+      else if (action.objectId.startsWith('rock_')) bump(state, 'rock');
+      else if (action.objectId.startsWith('bush_')) bump(state, 'bush');
+      break;
+    case 'BUILD':
+      bump(state, 'build');
+      break;
+    case 'CRAFT':
+      bump(state, 'craft');
+      break;
+    case 'PLACE_OBJECT':
+      if (action.objectType === 'campfire') bump(state, 'campfire');
+      break;
+    case 'ADD_ITEM':
+      bump(state, 'items', action.count);
+      if (action.itemId === 'meat_cooked') bump(state, 'cook');
+      break;
+    case 'RECORD_KILL':
+      bump(state, 'kill_any');
+      bump(state, `kill_${action.kind}`);
+      break;
+  }
+  // Day high-water mark for the survive quests.
+  if (state.day > (state.progress.counters.day ?? 1)) state.progress.counters.day = state.day;
+
+  for (const quest of QUESTS) {
+    if (state.progress.completedQuests.includes(quest.id)) continue;
+    if ((state.progress.counters[quest.counter] ?? 0) >= quest.target) {
+      state.progress.completedQuests.push(quest.id);
+      state.progress.xp += quest.xp;
+    }
+  }
+  while (
+    state.progress.level < MAX_LEVEL &&
+    state.progress.xp >= xpForNextLevel(state.progress.level)
+  ) {
+    state.progress.xp -= xpForNextLevel(state.progress.level);
+    state.progress.level += 1;
   }
 }
 

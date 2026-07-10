@@ -20,6 +20,7 @@ import {
   BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, isWeapon, type ItemId,
 } from '../survival/items';
 import { countItem, getHotbarStacks, hasItem } from '../survival/crafting';
+import { meleeBonus } from '../survival/quests';
 import type { ArrowSystem } from './archery';
 import { STRINGS } from '../ui/strings';
 
@@ -62,6 +63,8 @@ export class InteractionSystem implements System {
   onSleep: (() => void) | null = null;
   /** E on a chest opens the transfer panel (set by main). */
   onOpenChest: ((chestId: string) => void) | null = null;
+  /** Fired on every melee hit / bow shot — drives the viewmodel swing. */
+  onSwing: (() => void) | null = null;
   /** Hotbar key on a placeable item starts placement mode (set by main). */
   onPlaceRequest: ((kitItem: ItemId) => void) | null = null;
   /** Another system (placement) owns the E/click input right now. */
@@ -116,6 +119,7 @@ export class InteractionSystem implements System {
       if (countItem(this.bus.state, 'arrow') > 0) {
         this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: 'arrow', count: 1 });
         this.archery.shoot(this.eye.clone(), this.dir.clone());
+        this.onSwing?.();
         this.cooldown = 0.75;
       } else {
         this.onNotify?.(STRINGS.toasts.noArrows);
@@ -155,6 +159,7 @@ export class InteractionSystem implements System {
       case 'harvest':
         if (target.missingItem) return;
         this.harvest(target.objectId, target.objectKind);
+        this.onSwing?.();
         break;
       case 'drink':
         this.drink();
@@ -178,10 +183,12 @@ export class InteractionSystem implements System {
         break;
       case 'animal':
         this.animals.damage(target.id, this.weaponDamage());
+        this.onSwing?.();
         break;
       case 'hollow': {
         const [px, , pz] = this.bus.state.player.pos;
         this.hollows.damage(target.id, this.weaponDamage(), px, pz);
+        this.onSwing?.();
         break;
       }
       case 'door':
@@ -225,8 +232,9 @@ export class InteractionSystem implements System {
       const obj = this.vegetation.objectByColliderHandle(hit.collider.handle);
       if (obj && !obj.removed) {
         const rule = HARVEST_RULES[obj.kind];
+        // The required tool must be HELD (equipped), not just in the bag.
         const missing =
-          rule.requiresItem && !hasItem(this.bus.state, rule.requiresItem)
+          rule.requiresItem && this.bus.state.player.equippedWeapon !== rule.requiresItem
             ? rule.requiresItem
             : undefined;
         return {
@@ -293,17 +301,15 @@ export class InteractionSystem implements System {
   }
 
   private weaponDamage(): number {
-    // Explicitly equipped weapon wins (as long as it's still carried);
-    // otherwise fall back to the best weapon in the bag.
+    // You hit with what you HOLD: only the equipped weapon counts (bare
+    // hands otherwise), scaled by the level perk.
     const equipped = this.bus.state.player.equippedWeapon;
-    if (equipped && hasItem(this.bus.state, equipped)) {
-      const w = WEAPON_DAMAGE.find((e) => e.itemId === equipped);
-      if (w) return w.damage;
-    }
-    for (const w of WEAPON_DAMAGE) {
-      if (hasItem(this.bus.state, w.itemId)) return w.damage;
-    }
-    return BARE_HANDS_DAMAGE;
+    const w =
+      equipped && hasItem(this.bus.state, equipped)
+        ? WEAPON_DAMAGE.find((e) => e.itemId === equipped)
+        : undefined;
+    const base = w ? w.damage : BARE_HANDS_DAMAGE;
+    return Math.round(base * meleeBonus(this.bus.state.progress.level));
   }
 
   private drink(): void {

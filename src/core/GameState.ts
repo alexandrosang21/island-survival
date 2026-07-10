@@ -62,6 +62,15 @@ export interface WorldState {
   removedAtDay: Record<string, number>;
 }
 
+export interface ProgressState {
+  /** XP toward the NEXT level (resets on level-up). */
+  xp: number;
+  level: number;
+  /** Lifetime event counters (trees chopped, kills...) — quests read these. */
+  counters: Record<string, number>;
+  completedQuests: string[];
+}
+
 export interface LoreState {
   /** Finding IDs the player has collected (Phase 6). Drives Hollow One escalation. */
   collectedFindings: string[];
@@ -82,6 +91,7 @@ export interface GameState {
   inventory: InventorySlot[];
   world: WorldState;
   lore: LoreState;
+  progress: ProgressState;
 }
 
 /** Total bag capacity (materials & everything — shown on the Σακίδιο cloth). */
@@ -111,6 +121,7 @@ export function createInitialState(seed: number): GameState {
       removedAtDay: {},
     },
     lore: { collectedFindings: [] },
+    progress: { xp: 0, level: 1, counters: { day: 1 }, completedQuests: [] },
   };
 }
 
