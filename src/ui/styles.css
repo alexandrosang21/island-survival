@@ -614,6 +614,11 @@
   animation: damage-pulse 0.5s ease-out;
 }
 
+/* Steady warning glow while health is critical. */
+#damage-vignette.low {
+  opacity: 0.45;
+}
+
 @keyframes damage-pulse {
   0% { opacity: 1; }
   100% { opacity: 0; }

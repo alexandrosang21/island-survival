@@ -27,6 +27,8 @@ export class DayNightCycle implements System {
   private hemi: THREE.HemisphereLight;
   private stars: THREE.Points;
   private starsMat: THREE.PointsMaterial;
+  private sunDisc: THREE.Mesh;
+  private moonDisc: THREE.Mesh;
   private skyColor = new THREE.Color();
   private fogColor = new THREE.Color();
 
@@ -57,6 +59,19 @@ export class DayNightCycle implements System {
     this.stars = this.buildStars(seed);
     this.starsMat = this.stars.material as THREE.PointsMaterial;
     scene.add(this.stars);
+
+    // Visible celestial discs (the lights alone gave an empty sky).
+    this.sunDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(24, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff3c0, fog: false }),
+    );
+    this.moonDisc = new THREE.Mesh(
+      new THREE.SphereGeometry(15, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xe8edf5, fog: false }),
+    );
+    this.sunDisc.frustumCulled = false;
+    this.moonDisc.frustumCulled = false;
+    scene.add(this.sunDisc, this.moonDisc);
 
     scene.background = this.skyColor;
     scene.fog = new THREE.Fog(this.fogColor, 60, 420);
@@ -107,6 +122,15 @@ export class DayNightCycle implements System {
     this.starsMat.opacity = Math.max(0, night - 0.25) / 0.75;
     this.stars.visible = this.starsMat.opacity > 0.01;
     this.stars.position.copy(playerPos);
+
+    // Sun & moon discs ride the same directions as their lights.
+    this.sunDisc.position.copy(playerPos).addScaledVector(sunDir, 750);
+    this.sunDisc.visible = sunElev > -0.06;
+    (this.sunDisc.material as THREE.MeshBasicMaterial).color
+      .setHex(0xfff3c0)
+      .lerp(new THREE.Color(0xff8c4a), duskBand);
+    this.moonDisc.position.copy(playerPos).addScaledVector(moonDir, 750);
+    this.moonDisc.visible = moonDir.y > -0.06;
   }
 
   private buildStars(seed: number): THREE.Points {

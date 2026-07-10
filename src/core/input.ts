@@ -8,6 +8,7 @@ export class Input {
   private mouseDY = 0;
   private clicked = false;
   private clickedUnlocked = false;
+  private rightClickedUnlocked = false;
   /** Cursor position in client px — used by the Σακίδιο's hover raycast. */
   cursorX = 0;
   cursorY = 0;
@@ -23,10 +24,14 @@ export class Input {
     window.addEventListener('blur', () => this.keys.clear());
 
     document.addEventListener('mousedown', (e) => {
-      if (e.button !== 0) return;
-      if (this.pointerLocked) this.clicked = true;
-      else this.clickedUnlocked = true;
+      if (e.button === 0) {
+        if (this.pointerLocked) this.clicked = true;
+        else this.clickedUnlocked = true;
+      } else if (e.button === 2 && !this.pointerLocked) {
+        this.rightClickedUnlocked = true;
+      }
     });
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousemove', (e) => {
       this.cursorX = e.clientX;
       this.cursorY = e.clientY;
@@ -68,6 +73,13 @@ export class Input {
   consumeUnlockedClick(): boolean {
     const c = this.clickedUnlocked;
     this.clickedUnlocked = false;
+    return c;
+  }
+
+  /** One-shot right-click check for UNLOCKED cursor mode (drop items). */
+  consumeUnlockedRightClick(): boolean {
+    const c = this.rightClickedUnlocked;
+    this.rightClickedUnlocked = false;
     return c;
   }
 

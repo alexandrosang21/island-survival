@@ -335,9 +335,12 @@ export class InteractionSystem implements System {
         continue;
       }
       if (isWeapon(slot.itemId)) {
-        // Toggle equip.
-        const current = this.bus.state.player.equippedWeapon;
-        this.bus.dispatch({ type: 'EQUIP', itemId: current === slot.itemId ? null : slot.itemId });
+        // Toggle equip, with confirmation of what's now in hand.
+        const next = this.bus.state.player.equippedWeapon === slot.itemId ? null : slot.itemId;
+        this.bus.dispatch({ type: 'EQUIP', itemId: next });
+        this.onNotify?.(
+          next ? `${STRINGS.toasts.holding} ${STRINGS.items[next]}` : STRINGS.toasts.handsEmpty,
+        );
         continue;
       }
       const c = def.consumable;

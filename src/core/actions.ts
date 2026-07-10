@@ -52,23 +52,22 @@ function clamp01to100(v: number): number {
   return Math.min(100, Math.max(0, v));
 }
 
-/** Stack `count` of an item into a slot list. Returns the un-fitted leftover. */
+/**
+ * Stack `count` of an item into a slot list. ONE slot per item type — the
+ * def's `stack` is the total carry cap. Returns the un-fitted leftover.
+ */
 function addToSlots(slots: InventorySlot[], itemId: ItemId, count: number, maxSlots: number): number {
   const def = ITEM_DEFS[itemId];
-  let remaining = count;
-  for (const slot of slots) {
-    if (remaining <= 0) break;
-    if (slot.itemId !== itemId || slot.count >= def.stack) continue;
-    const take = Math.min(def.stack - slot.count, remaining);
-    slot.count += take;
-    remaining -= take;
+  let slot = slots.find((s) => s.itemId === itemId);
+  if (!slot) {
+    if (slots.length >= maxSlots) return count;
+    slot = { itemId, count: 0 };
+    slots.push(slot);
   }
-  while (remaining > 0 && slots.length < maxSlots) {
-    const take = Math.min(def.stack, remaining);
-    slots.push({ itemId, count: take });
-    remaining -= take;
-  }
-  return remaining;
+  const take = Math.min(def.stack - slot.count, count);
+  slot.count += take;
+  if (slot.count === 0) slots.splice(slots.indexOf(slot), 1);
+  return count - take;
 }
 
 /** Bring back bushes harvested ≥ BUSH_REGROW_DAYS ago (fiber/berries renew). */

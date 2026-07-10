@@ -209,6 +209,21 @@ export class BackpackView {
       else if (pick.obj.userData.pick.type === 'center') this.returnFromCenter(pick.obj);
       else if (pick.obj.userData.pick.type === 'gear') this.craft();
     }
+
+    // Right-click a pile: drop 1 (Shift: the whole pile). Discards for now —
+    // ground-item pickups arrive with the asset pass.
+    if (this.input.consumeUnlockedRightClick() && pick) {
+      const data = pick.obj.userData.pick as Pick;
+      if (data.type === 'stack' && data.itemId) {
+        const all = this.input.isDown('ShiftLeft') || this.input.isDown('ShiftRight');
+        const count = all ? this.availableCount(data.itemId) : 1;
+        if (count > 0) {
+          this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: data.itemId, count });
+          this.rebuildStacks();
+          this.refreshCraftState();
+        }
+      }
+    }
   }
 
   // ---------- interaction ----------
@@ -249,7 +264,7 @@ export class BackpackView {
     const data = pick.obj.userData.pick as Pick;
     let text = '';
     if (data.type === 'stack' && data.itemId) {
-      text = `${STRINGS.items[data.itemId]} ×${this.availableCount(data.itemId)}`;
+      text = `${STRINGS.items[data.itemId]} ×${this.availableCount(data.itemId)} — ${STRINGS.backpack.dropHint}`;
     } else if (data.type === 'center' && data.itemId) {
       text = `${STRINGS.items[data.itemId]} — ${STRINGS.backpack.clickToReturn}`;
     } else if (data.type === 'gear' && this.matched) {

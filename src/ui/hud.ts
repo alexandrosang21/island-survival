@@ -267,6 +267,7 @@ export class Hud {
       this.devStats.textContent = line;
     }
     const night = isNight(state);
+    document.getElementById('damage-vignette')!.classList.toggle('low', state.survival.health < 20);
     this.clock.textContent = `${night ? '🌙' : '☀️'} ${STRINGS.day} ${state.day} — ${clockText}`;
     this.renderCompass(state.player.yaw);
     this.renderChips(state, night, nearFire);

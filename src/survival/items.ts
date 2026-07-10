@@ -25,32 +25,34 @@ export interface ItemDef {
   placeable?: 'campfire';
 }
 
+// `stack` is the TOTAL carry cap per item type — each type occupies exactly
+// one inventory slot (one pile on the Σακίδιο, one hotbar entry).
 export const ITEM_DEFS: Record<ItemId, ItemDef> = {
-  log: { id: 'log', stack: 10 },
-  stick: { id: 'stick', stack: 20 },
-  stone: { id: 'stone', stack: 20 },
-  berries: { id: 'berries', stack: 12, consumable: { hunger: 14, thirst: 3 } },
-  fiber: { id: 'fiber', stack: 20 },
-  rope: { id: 'rope', stack: 10 },
+  log: { id: 'log', stack: 30 },
+  stick: { id: 'stick', stack: 60 },
+  stone: { id: 'stone', stack: 60 },
+  berries: { id: 'berries', stack: 20, consumable: { hunger: 14, thirst: 3 } },
+  fiber: { id: 'fiber', stack: 60 },
+  rope: { id: 'rope', stack: 20 },
   axe_stone: { id: 'axe_stone', stack: 1 },
-  campfire_kit: { id: 'campfire_kit', stack: 2, placeable: 'campfire' },
-  container_empty: { id: 'container_empty', stack: 2 },
+  campfire_kit: { id: 'campfire_kit', stack: 3, placeable: 'campfire' },
+  container_empty: { id: 'container_empty', stack: 3 },
   container_water: {
     id: 'container_water',
-    stack: 2,
+    stack: 3,
     consumable: { thirst: 35, sickChance: 0.3, returnsItem: 'container_empty' },
   },
   container_boiled: {
     id: 'container_boiled',
-    stack: 2,
+    stack: 3,
     consumable: { thirst: 65, returnsItem: 'container_empty' },
   },
-  meat_raw: { id: 'meat_raw', stack: 6, consumable: { hunger: 10, sickChance: 0.35 } },
-  meat_cooked: { id: 'meat_cooked', stack: 6, consumable: { hunger: 38 } },
-  hide: { id: 'hide', stack: 10 },
+  meat_raw: { id: 'meat_raw', stack: 12, consumable: { hunger: 10, sickChance: 0.35 } },
+  meat_cooked: { id: 'meat_cooked', stack: 12, consumable: { hunger: 38 } },
+  hide: { id: 'hide', stack: 20 },
   club_wood: { id: 'club_wood', stack: 1 },
   bow_wood: { id: 'bow_wood', stack: 1 },
-  arrow: { id: 'arrow', stack: 15 },
+  arrow: { id: 'arrow', stack: 30 },
 };
 
 export const BOW_DAMAGE = 26;
