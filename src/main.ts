@@ -251,9 +251,11 @@ async function main(): Promise<void> {
       animals.updateVisual(renderDt, camera);
       hollows.updateVisual(renderDt, camera);
       physicsDebug.update();
+      const nearFire =
+        structures.nearestDistance(state.player.pos[0], state.player.pos[2], ['campfire']) < 9;
       hud.update(
         renderDt, dayNight.clockText, state, interaction.target,
-        interaction.canSleep, placement.hudInfo(),
+        interaction.canSleep, placement.hudInfo(), nearFire,
       );
 
       if (input.consumeKey('F3')) physicsDebug.toggle();

@@ -4,7 +4,8 @@
  * pointer lock is released.
  */
 import type { GameState } from '../core/GameState';
-import { HOTBAR_SLOTS } from '../core/GameState';
+import { HOTBAR_SLOTS, isNight } from '../core/GameState';
+import { xpForNextLevel, MAX_LEVEL } from '../survival/quests';
 import { getHotbarStacks } from '../survival/crafting';
 import type { InteractionTarget } from '../player/interaction';
 import type { PlacementHudInfo } from '../building/placement';
@@ -47,6 +48,23 @@ export class Hud {
       <div id="crosshair"></div>
       <div id="dev-stats"></div>
       <div id="clock"></div>
+      <div id="compass"><div class="c-caret">▾</div>${
+        [['Β', 0], ['ΒΑ', 45], ['Α', 90], ['ΝΑ', 135], ['Ν', 180], ['ΝΔ', 225], ['Δ', 270], ['ΒΔ', 315]]
+          .map(([label, deg]) => `<span class="c-label" data-deg="${deg}">${label}</span>`)
+          .join('')
+      }</div>
+      <div id="status-chips">
+        <span class="chip chip-good" id="chip-regen" title="Αναρρώνεις">✚</span>
+        <span class="chip" id="chip-hungry" title="Πείνα">🍖</span>
+        <span class="chip" id="chip-thirsty" title="Δίψα">💧</span>
+        <span class="chip" id="chip-tired" title="Εξάντληση">⚡</span>
+        <span class="chip" id="chip-night" title="Νύχτα">🌙</span>
+        <span class="chip chip-good" id="chip-fire" title="Στο φως της φωτιάς">🔥</span>
+      </div>
+      <div id="level-badge">
+        <span id="level-num">1</span>
+        <div id="xp-mini"><div id="xp-mini-fill"></div></div>
+      </div>
       <div id="prompt"></div>
       <div id="toast"></div>
       <div id="sleep-fade"></div>
@@ -233,6 +251,7 @@ export class Hud {
     target: InteractionTarget,
     canSleep = false,
     placement: PlacementHudInfo | null = null,
+    nearFire = false,
   ): void {
     this.frames++;
     this.fpsTimer += renderDt;
@@ -247,7 +266,11 @@ export class Hud {
       }
       this.devStats.textContent = line;
     }
-    this.clock.textContent = `${STRINGS.day} ${state.day} — ${clockText} · ${STRINGS.quests.level} ${state.progress.level}`;
+    const night = isNight(state);
+    this.clock.textContent = `${night ? '🌙' : '☀️'} ${STRINGS.day} ${state.day} — ${clockText}`;
+    this.renderCompass(state.player.yaw);
+    this.renderChips(state, night, nearFire);
+    this.renderLevel(state);
 
     for (const key of STAT_KEYS) {
       const el = this.statFills.get(key)!;
@@ -274,6 +297,43 @@ export class Hud {
       this.toastTimer -= renderDt;
       this.toast.style.opacity = String(Math.min(1, this.toastTimer / 1.5));
     }
+  }
+
+  /** Sliding cardinal tape driven by the player's heading. */
+  private renderCompass(yaw: number): void {
+    const heading = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
+    const pxPerDeg = 1.5;
+    for (const el of document.querySelectorAll<HTMLElement>('#compass .c-label')) {
+      const deg = Number(el.dataset.deg);
+      const rel = ((deg - heading + 540) % 360) - 180; // -180..180
+      el.style.transform = `translateX(${rel * pxPerDeg}px)`;
+      el.style.opacity = Math.abs(rel) > 75 ? '0' : String(1 - Math.abs(rel) / 90);
+    }
+  }
+
+  /** Status/buff chips: light up only when relevant. */
+  private renderChips(state: GameState, night: boolean, nearFire: boolean): void {
+    const s = state.survival;
+    const set = (id: string, on: boolean, critical = false) => {
+      const el = document.getElementById(id)!;
+      el.classList.toggle('active', on);
+      el.classList.toggle('critical', on && critical);
+    };
+    set('chip-regen', s.hunger > 60 && s.thirst > 60 && s.health < 100);
+    set('chip-hungry', s.hunger < 20, s.hunger <= 0);
+    set('chip-thirsty', s.thirst < 20, s.thirst <= 0);
+    set('chip-tired', s.energy < 10, s.energy <= 2);
+    set('chip-night', night);
+    set('chip-fire', nearFire);
+  }
+
+  private renderLevel(state: GameState): void {
+    const p = state.progress;
+    document.getElementById('level-num')!.textContent = String(p.level);
+    const next = p.level >= MAX_LEVEL ? null : xpForNextLevel(p.level);
+    (document.getElementById('xp-mini-fill') as HTMLElement).style.width = next
+      ? `${Math.min(100, (p.xp / next) * 100)}%`
+      : '100%';
   }
 
   private updateBuildMenu(open: boolean, state: GameState): void {
