@@ -1,9 +1,13 @@
 /**
  * «Το Σακίδιο» — the game's signature inventory/crafting UI (PLAN Phase 2).
  *
- * Tab spreads the backpack as a cloth on the ground in front of the player,
- * inside the MAIN scene (diegetic — no separate overlay renderer). Pointer
- * lock is released so a real cursor can pick the 3D item piles:
+ * Tab spreads the backpack as a cloth on the ground in front of the player.
+ * The cloth lives in its OWN overlay scene, rendered after the world with the
+ * depth buffer cleared (main.ts) — same trick as first-person viewmodels — so
+ * a boulder or trunk standing where the cloth lands can never draw through
+ * it. The camera, pitch tween and cursor raycasts are shared with the world,
+ * so it still *reads* as laid out on the ground. Pointer lock is released so
+ * a real cursor can pick the 3D item piles:
  *   - click a pile        → one unit glides into the crafting circle
  *   - click a center item → it glides back to its pile
  *   - exact recipe match  → a gear appears; clicking it crafts
@@ -83,6 +87,14 @@ const easeOut = (k: number) => 1 - (1 - k) ** 3;
 export class BackpackView {
   isOpen = false;
 
+  /**
+   * Rendered as a second pass over the world with depth cleared (see
+   * main.ts render loop) — world geometry can never occlude the cloth.
+   * Lights here replace the sun/hemi it lost by leaving the main scene,
+   * which also makes the backpack equally readable at night.
+   */
+  readonly overlayScene = new THREE.Scene();
+
   private root = new THREE.Group();
   private itemsGroup = new THREE.Group();
   private centerGroup = new THREE.Group();
@@ -108,7 +120,6 @@ export class BackpackView {
   });
 
   constructor(
-    private scene: THREE.Scene,
     private terrain: Terrain,
     private player: PlayerController,
     private input: Input,
@@ -123,6 +134,12 @@ export class BackpackView {
     const light = new THREE.PointLight(0xffdcae, 8, 5);
     light.position.set(0, 1.1, 0.3);
     this.root.add(light);
+
+    // Overlay lighting: steady dusk-lantern mood at any hour of the day.
+    this.overlayScene.add(new THREE.HemisphereLight(0xe8f0fa, 0x59492f, 0.9));
+    const key = new THREE.DirectionalLight(0xfff2dd, 1.3);
+    key.position.set(0.5, 1, 0.6);
+    this.overlayScene.add(key);
 
     this.tooltip = document.createElement('div');
     this.tooltip.id = 'bp-tooltip';
@@ -149,7 +166,10 @@ export class BackpackView {
     }
     this.root.position.set(cx, ground + 0.03, cz);
     this.root.rotation.y = yaw;
-    this.scene.add(this.root);
+    this.overlayScene.add(this.root);
+    // The overlay only renders after this frame's raycast — refresh matrices
+    // now so first-frame cursor picks don't hit stale transforms.
+    this.root.updateMatrixWorld(true);
 
     this.clearCenter();
     this.rebuildStacks();
@@ -177,7 +197,7 @@ export class BackpackView {
   close(relock: boolean): void {
     if (!this.isOpen) return;
     this.isOpen = false;
-    this.scene.remove(this.root);
+    this.overlayScene.remove(this.root);
     this.tooltip.style.display = 'none';
     this.setHovered(null);
     this.tweenPitch(this.savedPitch);

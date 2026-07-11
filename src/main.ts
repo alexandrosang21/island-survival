@@ -120,7 +120,7 @@ async function main(): Promise<void> {
 
   const hud = new Hud(document.body, backend);
   const physicsDebug = new PhysicsDebugRenderer(scene, physicsWorld);
-  const backpack = new BackpackView(scene, terrain, player, input, bus);
+  const backpack = new BackpackView(terrain, player, input, bus);
   const chestPanel = new ChestPanel(bus);
   chestPanel.onClose = () => input.requestPointerLock();
 
@@ -298,7 +298,8 @@ async function main(): Promise<void> {
 
       renderer.render(scene, camera);
 
-      // Live renderer stats for the dev HUD (WebGPU and WebGL name them differently).
+      // Live renderer stats for the dev HUD (WebGPU and WebGL name them
+      // differently). Read before the overlay pass resets the counters.
       const info = renderer.info as unknown as {
         render?: { drawCalls?: number; calls?: number; triangles?: number };
       };
@@ -306,6 +307,15 @@ async function main(): Promise<void> {
         calls: info.render?.drawCalls ?? info.render?.calls ?? 0,
         triangles: info.render?.triangles ?? 0,
       };
+
+      // Σακίδιο overlay pass: same camera, depth cleared, so the cloth draws
+      // over any world geometry (the classic viewmodel/UI-layer technique).
+      if (backpack.isOpen) {
+        renderer.autoClear = false;
+        renderer.clearDepth();
+        renderer.render(backpack.overlayScene, camera);
+        renderer.autoClear = true;
+      }
     },
   );
   loop.addSystem(player);
