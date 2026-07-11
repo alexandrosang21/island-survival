@@ -14,8 +14,12 @@ export const FOUNDATION_TOP = 0.3;
 export const WALL_HEIGHT = 2.6;
 /** Walking surface of a roof slab above the piece's base (collider top). */
 export const ROOF_TOP = 0.14;
-/** Stairs climb one storey: platform surface → the NEXT roof's surface. */
-export const STAIR_RISE = WALL_HEIGHT + ROOF_TOP;
+/**
+ * Stairs top out flush with the WALL top — nothing pokes above the wall
+ * line. The remaining ROOF_TOP (0.14) onto the neighbouring roof slab is
+ * absorbed by the controller's autostep.
+ */
+export const STAIR_RISE = WALL_HEIGHT;
 const STAIR_STEPS = 7; // 0.39m per step — under the controller's 0.45 autostep
 
 export interface BuildDef {
