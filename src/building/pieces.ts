@@ -7,11 +7,16 @@ import * as THREE from 'three';
 import type { ItemId } from '../survival/items';
 
 export type BuildType =
-  | 'foundation' | 'wall' | 'wall_door' | 'wall_window' | 'roof' | 'chest' | 'bed';
+  | 'foundation' | 'wall' | 'wall_door' | 'wall_window' | 'roof' | 'stairs' | 'chest' | 'bed';
 
 export const GRID = 3; // foundation edge length
 export const FOUNDATION_TOP = 0.3;
 export const WALL_HEIGHT = 2.6;
+/** Walking surface of a roof slab above the piece's base (collider top). */
+export const ROOF_TOP = 0.14;
+/** Stairs climb one storey: platform surface → the NEXT roof's surface. */
+export const STAIR_RISE = WALL_HEIGHT + ROOF_TOP;
+const STAIR_STEPS = 7; // 0.39m per step — under the controller's 0.45 autostep
 
 export interface BuildDef {
   type: BuildType;
@@ -24,6 +29,7 @@ export const BUILD_DEFS: BuildDef[] = [
   { type: 'wall_door', cost: [{ itemId: 'log', count: 3 }] },
   { type: 'wall_window', cost: [{ itemId: 'log', count: 3 }] },
   { type: 'roof', cost: [{ itemId: 'log', count: 3 }, { itemId: 'stick', count: 2 }] },
+  { type: 'stairs', cost: [{ itemId: 'log', count: 3 }, { itemId: 'stick', count: 2 }] },
   { type: 'chest', cost: [{ itemId: 'log', count: 2 }, { itemId: 'rope', count: 1 }] },
   { type: 'bed', cost: [{ itemId: 'log', count: 2 }, { itemId: 'fiber', count: 4 }] },
 ];
@@ -39,6 +45,7 @@ export const STRUCTURE_HP: Record<string, number> = {
   wall_door: 110,
   wall_window: 110,
   roof: 100,
+  stairs: 100,
   chest: 60,
   bed: 60,
   campfire: 50,
@@ -65,9 +72,27 @@ export const PIECE_COLLIDERS: Record<BuildType, ColliderBox[]> = {
     { half: [0.525, 0.45, 0.09], offset: [0.975, 1.5, 0] },
   ],
   roof: [{ half: [1.6, 0.07, 1.6], offset: [0, 0.07, 0] }],
+  stairs: stairTreads(),
   chest: [{ half: [0.45, 0.35, 0.3], offset: [0, 0.35, 0] }],
   bed: [{ half: [0.55, 0.25, 1.05], offset: [0, 0.25, 0] }],
 };
+
+/**
+ * Stair treads ascend from the -z edge to the +z edge of the cell, each
+ * riser small enough for the character controller's autostep — climbing
+ * needs no special player logic, the steps are just terraced ground.
+ */
+function stairTreads(): ColliderBox[] {
+  const boxes: ColliderBox[] = [];
+  const depth = GRID / STAIR_STEPS;
+  for (let i = 0; i < STAIR_STEPS; i++) {
+    boxes.push({
+      half: [0.75, 0.045, depth / 2],
+      offset: [0, ((i + 1) * STAIR_RISE) / STAIR_STEPS - 0.045, -GRID / 2 + (i + 0.5) * depth],
+    });
+  }
+  return boxes;
+}
 
 const WOOD = 0x8a6a42;
 const WOOD_DARK = 0x6b4a2b;
@@ -127,6 +152,25 @@ export function buildPieceMesh(type: BuildType): THREE.Group {
       g.add(box(3.2, 0.12, 3.2, 0, 0.08, 0));
       g.add(box(3.2, 0.14, 0.24, 0, -0.04, -1.1, WOOD_DARK));
       g.add(box(3.2, 0.14, 0.24, 0, -0.04, 1.1, WOOD_DARK));
+      break;
+    }
+    case 'stairs': {
+      const depth = GRID / STAIR_STEPS;
+      const rise = STAIR_RISE / STAIR_STEPS;
+      for (let i = 0; i < STAIR_STEPS; i++) {
+        const y = (i + 1) * rise;
+        const z = -GRID / 2 + (i + 0.5) * depth;
+        g.add(box(1.5, 0.09, depth, 0, y - 0.045, z)); // tread
+        g.add(box(1.4, rise, 0.06, 0, y - rise / 2, z - depth / 2 + 0.03, WOOD_DARK)); // riser
+      }
+      // Sloped side stringers carrying the treads.
+      const slope = Math.atan2(STAIR_RISE, GRID);
+      const len = Math.hypot(STAIR_RISE, GRID) + 0.2;
+      for (const x of [-0.72, 0.72]) {
+        const s = box(0.1, 0.14, len, x, STAIR_RISE / 2 - 0.12, 0, WOOD_DARK);
+        s.rotation.x = -slope;
+        g.add(s);
+      }
       break;
     }
     case 'chest': {

@@ -33,6 +33,7 @@ export type PlacedObjectType =
   | 'wall_door'
   | 'wall_window'
   | 'roof'
+  | 'stairs'
   | 'chest'
   | 'bed';
 

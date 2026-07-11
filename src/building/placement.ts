@@ -6,8 +6,14 @@
  * Socket snapping:
  *  - foundations snap edge-to-edge to existing foundations (same height),
  *    or place freely on flat ground (R rotates by 90°)
- *  - walls (plain/door/window) snap onto the nearest foundation edge
- *  - roofs cap a foundation at wall height
+ *  - walls (plain/door/window) snap onto the nearest PLATFORM edge, where a
+ *    platform is a foundation top OR a roof top — that one rule makes upper
+ *    storeys chain for free (roof = next floor)
+ *  - roofs cap a platform at wall height; stairs fill a platform cell and
+ *    climb one storey (leave the stair cell unroofed, step off onto the
+ *    NEIGHBOURING roof)
+ *  - when floors overlap in 2D, candidates prefer the storey nearest the
+ *    player's feet — aiming from the 2nd floor builds on the 2nd floor
  * Campfire-kit placement (from the hotbar) rides the same ghost pipeline.
  *
  * E/click confirms (BUILD or PLACE_OBJECT actions — cost validated in the
@@ -24,7 +30,8 @@ import type { ItemId } from '../survival/items';
 import { canAfford } from '../survival/crafting';
 import { buildCampfireMesh } from './structures';
 import {
-  BUILD_DEFS, buildDefFor, buildPieceMesh, FOUNDATION_TOP, GRID, WALL_HEIGHT, type BuildType,
+  BUILD_DEFS, buildDefFor, buildPieceMesh, FOUNDATION_TOP, GRID, ROOF_TOP, WALL_HEIGHT,
+  type BuildType,
 } from './pieces';
 
 const PLACE_DISTANCE = 4;
@@ -47,6 +54,14 @@ interface GhostTransform {
   z: number;
   rotY: number;
   valid: boolean;
+}
+
+/** A surface you can build on: foundation top or roof top (= next floor). */
+interface Platform {
+  x: number;
+  y: number; // walking-surface height
+  z: number;
+  rotY: number;
 }
 
 export class PlacementSystem implements System {
@@ -188,6 +203,26 @@ export class PlacementSystem implements System {
     return this.bus.state.world.placedObjects.filter((o) => o.type === 'foundation');
   }
 
+  private platforms(): Platform[] {
+    const list: Platform[] = [];
+    for (const o of this.bus.state.world.placedObjects) {
+      if (o.type === 'foundation') {
+        list.push({ x: o.pos[0], y: o.pos[1] + FOUNDATION_TOP, z: o.pos[2], rotY: o.rotY });
+      } else if (o.type === 'roof') {
+        list.push({ x: o.pos[0], y: o.pos[1] + ROOF_TOP, z: o.pos[2], rotY: o.rotY });
+      }
+    }
+    return list;
+  }
+
+  /**
+   * Overlapping storeys tie on 2D distance — bias toward the floor the
+   * player is standing on so aiming from upstairs builds upstairs.
+   */
+  private storeyBias(platformY: number): number {
+    return Math.abs(platformY - this.bus.state.player.pos[1]) * 0.6;
+  }
+
   private computeCampfireGhost(): GhostTransform {
     const { tx, tz } = this.targetPoint();
     const y = this.terrain.heightAt(tx, tz);
@@ -206,26 +241,36 @@ export class PlacementSystem implements System {
         return this.wallGhost(tx, tz);
       case 'roof':
         return this.roofGhost(tx, tz);
+      case 'stairs':
+        return this.stairsGhost(tx, tz);
       case 'chest':
       case 'bed':
         return this.furnitureGhost(type, tx, tz);
     }
   }
 
-  /** Chest/bed: sit on a foundation platform when one is underneath, else on flat ground. */
+  /** Chest/bed: sit on a platform (any storey) when one is underneath, else on flat ground. */
   private furnitureGhost(type: 'chest' | 'bed', tx: number, tz: number): GhostTransform {
     const rotY = this.player.yaw + (this.freeRotSteps % 4) * (Math.PI / 2);
-    const crowded = this.bus.state.world.placedObjects.some(
+    const radius = type === 'bed' ? 1.4 : 0.9;
+    const crowdedAt = (y: number) => this.bus.state.world.placedObjects.some(
       (o) => (o.type === 'chest' || o.type === 'bed' || o.type === 'campfire') &&
-        Math.hypot(o.pos[0] - tx, o.pos[2] - tz) < (type === 'bed' ? 1.4 : 0.9),
+        Math.hypot(o.pos[0] - tx, o.pos[2] - tz) < radius && Math.abs(o.pos[1] - y) < 1.5,
     );
-    for (const f of this.foundations()) {
-      if (Math.hypot(tx - f.pos[0], tz - f.pos[2]) < GRID / 2) {
-        return { x: tx, y: f.pos[1] + FOUNDATION_TOP, z: tz, rotY, valid: !crowded };
+    let best: Platform | null = null;
+    let bestScore = Infinity;
+    for (const p of this.platforms()) {
+      const d = Math.hypot(tx - p.x, tz - p.z);
+      if (d >= GRID / 2) continue;
+      const score = d + this.storeyBias(p.y);
+      if (score < bestScore) {
+        best = p;
+        bestScore = score;
       }
     }
+    if (best) return { x: tx, y: best.y, z: tz, rotY, valid: !crowdedAt(best.y) };
     const y = this.terrain.heightAt(tx, tz);
-    const valid = !crowded && y > MIN_HEIGHT && this.terrain.slopeAt(tx, tz) < MAX_SLOPE;
+    const valid = !crowdedAt(y) && y > MIN_HEIGHT && this.terrain.slopeAt(tx, tz) < MAX_SLOPE;
     return { x: tx, y, z: tz, rotY, valid };
   }
 
@@ -262,16 +307,17 @@ export class PlacementSystem implements System {
 
   private wallGhost(tx: number, tz: number): GhostTransform {
     let best: GhostTransform | null = null;
-    let bestD = SNAP_RANGE;
-    for (const f of this.foundations()) {
+    let bestScore = Infinity;
+    for (const p of this.platforms()) {
       for (let k = 0; k < 4; k++) {
-        const a = f.rotY + (k * Math.PI) / 2;
-        const mx = f.pos[0] + Math.sin(a) * (GRID / 2);
-        const mz = f.pos[2] + Math.cos(a) * (GRID / 2);
+        const a = p.rotY + (k * Math.PI) / 2;
+        const mx = p.x + Math.sin(a) * (GRID / 2);
+        const mz = p.z + Math.cos(a) * (GRID / 2);
         const d = Math.hypot(tx - mx, tz - mz);
-        if (d < bestD && !this.wallOccupied(mx, mz)) {
-          best = { x: mx, y: f.pos[1] + FOUNDATION_TOP, z: mz, rotY: a, valid: true };
-          bestD = d;
+        const score = d + this.storeyBias(p.y);
+        if (d < SNAP_RANGE && score < bestScore && !this.wallOccupied(mx, mz, p.y)) {
+          best = { x: mx, y: p.y, z: mz, rotY: a, valid: true };
+          bestScore = score;
         }
       }
     }
@@ -282,33 +328,49 @@ export class PlacementSystem implements System {
 
   private roofGhost(tx: number, tz: number): GhostTransform {
     let best: GhostTransform | null = null;
-    let bestD = SNAP_RANGE + 1;
-    for (const f of this.foundations()) {
-      const d = Math.hypot(tx - f.pos[0], tz - f.pos[2]);
-      if (d < bestD && !this.occupied('roof', f.pos[0], f.pos[2], 1.5)) {
-        best = {
-          x: f.pos[0],
-          y: f.pos[1] + FOUNDATION_TOP + WALL_HEIGHT,
-          z: f.pos[2],
-          rotY: f.rotY,
-          valid: true,
-        };
-        bestD = d;
+    let bestScore = Infinity;
+    for (const p of this.platforms()) {
+      const d = Math.hypot(tx - p.x, tz - p.z);
+      const y = p.y + WALL_HEIGHT;
+      const score = d + this.storeyBias(p.y);
+      if (d < SNAP_RANGE + 1 && score < bestScore && !this.occupied('roof', p.x, p.z, 1.5, y)) {
+        best = { x: p.x, y, z: p.z, rotY: p.rotY, valid: true };
+        bestScore = score;
       }
     }
     if (best) return best;
     return { x: tx, y: this.terrain.heightAt(tx, tz) + 2.5, z: tz, rotY: 0, valid: false };
   }
 
-  private occupied(type: PlacedObject['type'], x: number, z: number, radius: number): boolean {
+  /** Stairs fill a platform cell, base at its surface, climbing one storey. */
+  private stairsGhost(tx: number, tz: number): GhostTransform {
+    let best: GhostTransform | null = null;
+    let bestScore = Infinity;
+    for (const p of this.platforms()) {
+      const d = Math.hypot(tx - p.x, tz - p.z);
+      const score = d + this.storeyBias(p.y);
+      if (d < SNAP_RANGE + 1 && score < bestScore && !this.occupied('stairs', p.x, p.z, 1.5, p.y)) {
+        const rotY = p.rotY + (this.freeRotSteps % 4) * (Math.PI / 2);
+        best = { x: p.x, y: p.y, z: p.z, rotY, valid: true };
+        bestScore = score;
+      }
+    }
+    if (best) return best;
+    return { x: tx, y: this.terrain.heightAt(tx, tz), z: tz, rotY: this.player.yaw, valid: false };
+  }
+
+  /** Same-type occupancy at a 2D spot; y (when given) restricts to that storey. */
+  private occupied(type: PlacedObject['type'], x: number, z: number, radius: number, y?: number): boolean {
     return this.bus.state.world.placedObjects.some(
-      (o) => o.type === type && Math.hypot(o.pos[0] - x, o.pos[2] - z) < radius,
+      (o) => o.type === type && Math.hypot(o.pos[0] - x, o.pos[2] - z) < radius &&
+        (y === undefined || Math.abs(o.pos[1] - y) < 1),
     );
   }
 
-  private wallOccupied(x: number, z: number): boolean {
+  private wallOccupied(x: number, z: number, y: number): boolean {
     return this.bus.state.world.placedObjects.some(
-      (o) => WALL_TYPES.includes(o.type) && Math.hypot(o.pos[0] - x, o.pos[2] - z) < 0.5,
+      (o) => WALL_TYPES.includes(o.type) && Math.hypot(o.pos[0] - x, o.pos[2] - z) < 0.5 &&
+        Math.abs(o.pos[1] - y) < 1,
     );
   }
 

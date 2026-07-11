@@ -85,17 +85,36 @@ export class Hud {
       </div>
       <div id="build-menu" class="hidden">
         <h2>${STRINGS.build.title}</h2>
-        <div id="build-rows">
-          ${BUILD_DEFS.map(
-            (d, i) => `
-            <div class="build-row" data-type="${d.type}">
-              <kbd>${i + 1}</kbd>
-              <span class="b-name">${STRINGS.build.pieces[d.type]}</span>
-              <span class="b-cost">${d.cost.map((c) => `${c.count}× ${STRINGS.items[c.itemId]}`).join(', ')}</span>
-            </div>`,
-          ).join('')}
+        <div class="nb-pages">
+          <div class="nb-page">
+            <h3>${STRINGS.build.buildsPage}</h3>
+            <div id="build-rows">
+              ${BUILD_DEFS.map(
+                (d, i) => `
+                <div class="build-row" data-type="${d.type}">
+                  <kbd>${i + 1}</kbd>
+                  <span class="b-name">${STRINGS.build.pieces[d.type]}</span>
+                  <span class="b-cost">${d.cost.map((c) => `${c.count}× ${STRINGS.items[c.itemId]}`).join(', ')}</span>
+                </div>`,
+              ).join('')}
+            </div>
+            <div class="menu-hint">${STRINGS.build.stairsHint}</div>
+          </div>
+          <div class="nb-page">
+            <h3>${STRINGS.build.recipesPage}</h3>
+            <div class="nb-recipes">
+              ${RECIPES.map(
+                (r) => `
+                <div class="nb-recipe-row">
+                  <span class="b-name">${STRINGS.items[r.result.itemId]}${r.result.count > 1 ? ` ×${r.result.count}` : ''}</span>
+                  <span class="b-cost">${r.ingredients.map((i) => `${i.count}× ${STRINGS.items[i.itemId]}`).join(' + ')}</span>
+                </div>`,
+              ).join('')}
+            </div>
+            <div class="menu-hint">${STRINGS.build.recipesHint}</div>
+          </div>
         </div>
-        <div class="menu-hint">${STRINGS.build.menuHint}</div>
+        <div class="menu-hint nb-close">${STRINGS.build.menuHint}</div>
       </div>
       <div id="help-menu" class="hidden">
         <h2>${STRINGS.help.title}</h2>

@@ -151,14 +151,19 @@ export const STRINGS = {
   },
 
   build: {
-    title: 'Χτίσιμο',
-    menuHint: '1-7 επιλογή · B/Q κλείσιμο',
+    title: 'Σημειωματάριο',
+    buildsPage: 'Κτίσματα',
+    recipesPage: 'Συνταγές',
+    recipesHint: 'Φτιάχνονται στο Σακίδιο (Tab) — ρίξε τα υλικά στον κύκλο',
+    menuHint: '1-8 επιλογή · B/Q κλείσιμο',
+    stairsHint: 'Σκάλα: ανεβάζει στη ΔΙΠΛΑΝΗ σκεπή — μη σκεπάσεις το κελί της',
     pieces: {
       foundation: 'Θεμέλιο',
       wall: 'Τοίχος',
       wall_door: 'Τοίχος με πόρτα',
       wall_window: 'Τοίχος με παράθυρο',
       roof: 'Σκεπή',
+      stairs: 'Σκάλα',
       chest: 'Αποθήκη (κιβώτιο)',
       bed: 'Κρεβάτι',
     },
