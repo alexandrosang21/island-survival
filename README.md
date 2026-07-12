@@ -1,18 +1,46 @@
-# Island Survival
+# Island Survival 🏝️
 
-3D browser survival game (Three.js + Rapier + Supabase).
+A 3D survival game that runs entirely in the browser — built with **Three.js**, **Rapier** physics, and **TypeScript** on Vite.
 
-**Live deploy**: https://forest.angelov.gr (Coolify, Dockerfile build pack, port 80 — auto-deploys από το `main`)
+**▶ Play it live: [forest.angelov.gr](https://forest.angelov.gr)**
 
-## Πώς ξεκινάς
-1. `npm install`
-2. `npm run dev` → άνοιξε το link (localhost:5173) και κάνε κλικ για να παίξεις.
+Wash up on an island, gather and craft, build a shelter, hunt wildlife — and survive the things that come out at night.
 
-**Χειρισμός**: WASD κίνηση, ποντίκι κοίταγμα, Shift τρέξιμο, Space άλμα, E/κλικ μάζεμα-χτύπημα, Tab Σακίδιο (inventory/crafting), 1-8 χρήση item, Esc παύση, F3 physics debug.
+## Features
 
-**Κατάσταση**: Φάσεις 0-3 ουσιαστικά πλήρεις — survival loop (stats, harvesting, **Σακίδιο** crafting, φωτιά/βράσιμο/ύπνος) και building (B: θεμέλια/τοίχοι/σκεπές με snapping, πόρτα που ανοίγει, αποθήκη με δικό της inventory, κρεβάτι-respawn, γκρέμισμα με X). Saves: localStorage ✅ (auto-save 2', 3 slots) — Supabase εκκρεμεί. **Φάση 5 πλήρης**: wildlife (κυνήγι, λύκοι), οι **Κούφιοι** (νυχτερινό stalking, φόβος φωτιάς), **τόξο+βέλη**, και **raid nights** κάθε 5η μέρα — σπάνε κτίσματα (HP ανά τύπο), εσύ επισκευάζεις με E. Οι εχθροί δεν χτυπούν μέσα από τοίχους (LOS), οι θάμνοι ξαναφυτρώνουν. Επόμενο: Φάση 6 (lore & story). Λεπτομέρειες στο PLAN.md.
+- **Survival loop** — hunger/thirst/energy stats, resource harvesting, backpack inventory with crafting, campfires, cooking, and sleeping through the night
+- **Building system** — foundations, walls, and roofs with snap placement, working doors, storage chests with their own inventory, bed respawn points, and demolition
+- **Wildlife & combat** — huntable animals, wolf packs, and a craftable bow with arrows
+- **The Hollow Ones** — nocturnal enemies that stalk you in the dark but fear your campfire
+- **Raid nights** — every fifth night enemies assault your base; each structure type has its own HP, and you repair damage to keep the walls standing
+- **Honest simulation** — enemies can't hit you through walls (line-of-sight checks), and harvested bushes regrow over time
+- **Saves** — auto-save every 2 minutes to localStorage across 3 slots (cloud saves planned)
 
-Το CLAUDE.md διαβάζεται αυτόματα από το Claude Code σε κάθε session — έχει όλο το context του project.
+## Controls
 
-- **PLAN.md** → roadmap ανά φάση με tasks
-- **LORE.md** → ιστορία, εχθροί, progression
+| Key | Action |
+| --- | --- |
+| WASD / Mouse | Move / look |
+| Shift / Space | Sprint / jump |
+| E / Click | Gather, hit, interact |
+| Tab | Backpack (inventory & crafting) |
+| B | Build mode |
+| X | Demolish |
+| 1–8 | Use hotbar item |
+| Esc | Pause |
+| F3 | Physics debug view |
+
+## Running locally
+
+```bash
+pnpm install
+pnpm dev     # open localhost:5173 and click to play
+```
+
+Deployed with Docker on [Coolify](https://coolify.io) — auto-deploys from `main`.
+
+## Project docs
+
+- **PLAN.md** — phased roadmap and task breakdown
+- **LORE.md** — story, enemies, and progression design
+- **CLAUDE.md** — project context, auto-loaded by Claude Code each session
