@@ -35,6 +35,10 @@ export class Hud {
   private toast: HTMLElement;
   private statFills = new Map<string, HTMLElement>();
   private hotbarSlots: HTMLElement[] = [];
+  // Cached once so the per-frame HUD update never re-walks the DOM for these.
+  private hotbarNames: HTMLElement[] = [];
+  private hotbarCounts: HTMLElement[] = [];
+  private compassLabels: HTMLElement[] = [];
   private frames = 0;
   private fpsTimer = 0;
   private toastTimer = 0;
@@ -169,6 +173,9 @@ export class Hud {
       this.statFills.set(el.dataset.stat!, el);
     }
     this.hotbarSlots = [...hud.querySelectorAll<HTMLElement>('.hotbar-slot')];
+    this.hotbarNames = this.hotbarSlots.map((s) => s.querySelector<HTMLElement>('.slot-name')!);
+    this.hotbarCounts = this.hotbarSlots.map((s) => s.querySelector<HTMLElement>('.slot-count')!);
+    this.compassLabels = [...hud.querySelectorAll<HTMLElement>('#compass .c-label')];
     this.devStats.textContent = `— fps · ${backend}`;
 
     hud.querySelector('#resume-btn')!.addEventListener('click', () => this.onResume?.());
@@ -306,8 +313,8 @@ export class Hud {
       slotEl.classList.toggle('filled', !!slot);
       slotEl.classList.toggle('consumable', !!slot && !!ITEM_DEFS[slot.itemId].consumable);
       slotEl.classList.toggle('equipped', !!slot && slot.itemId === state.player.equippedWeapon);
-      slotEl.querySelector('.slot-name')!.textContent = slot ? STRINGS.items[slot.itemId] : '';
-      slotEl.querySelector('.slot-count')!.textContent = slot ? `×${slot.count}` : '';
+      this.hotbarNames[i].textContent = slot ? STRINGS.items[slot.itemId] : '';
+      this.hotbarCounts[i].textContent = slot ? `×${slot.count}` : '';
     }
 
     this.prompt.textContent = this.promptText(target, canSleep, placement, state);
@@ -323,7 +330,7 @@ export class Hud {
   private renderCompass(yaw: number): void {
     const heading = (((-yaw * 180) / Math.PI) % 360 + 360) % 360;
     const pxPerDeg = 1.5;
-    for (const el of document.querySelectorAll<HTMLElement>('#compass .c-label')) {
+    for (const el of this.compassLabels) {
       const deg = Number(el.dataset.deg);
       const rel = ((deg - heading + 540) % 360) - 180; // -180..180
       el.style.transform = `translateX(${rel * pxPerDeg}px)`;

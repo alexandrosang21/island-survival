@@ -22,20 +22,17 @@ interface Arrow {
   stuckTimer: number;
 }
 
+// Every arrow is identical, so share one geometry+material set for all of
+// them (baked into +Z orientation). Bounded GPU footprint regardless of how
+// many arrows fly, and nothing to dispose when one expires.
+const ARROW_SHAFT_GEO = new THREE.CylinderGeometry(0.012, 0.012, 0.6, 4).rotateX(Math.PI / 2);
+const ARROW_TIP_GEO = new THREE.ConeGeometry(0.025, 0.08, 4).rotateX(Math.PI / 2).translate(0, 0, 0.34);
+const ARROW_SHAFT_MAT = new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 1 });
+const ARROW_TIP_MAT = new THREE.MeshStandardMaterial({ color: 0x8b8578, roughness: 0.8 });
+
 function buildArrowMesh(): THREE.Group {
   const g = new THREE.Group();
-  const shaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.012, 0.012, 0.6, 4),
-    new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 1 }),
-  );
-  shaft.rotation.x = Math.PI / 2; // align along local +Z
-  const tip = new THREE.Mesh(
-    new THREE.ConeGeometry(0.025, 0.08, 4),
-    new THREE.MeshStandardMaterial({ color: 0x8b8578, roughness: 0.8 }),
-  );
-  tip.rotation.x = Math.PI / 2;
-  tip.position.z = 0.34;
-  g.add(shaft, tip);
+  g.add(new THREE.Mesh(ARROW_SHAFT_GEO, ARROW_SHAFT_MAT), new THREE.Mesh(ARROW_TIP_GEO, ARROW_TIP_MAT));
   return g;
 }
 

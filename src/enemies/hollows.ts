@@ -25,6 +25,7 @@ import type { Structures } from '../building/structures';
 import type { CaveMouths } from '../world/caves';
 import { mulberry32 } from '../world/rng';
 import { HealthBar } from './healthBar';
+import { disposeObject3D } from '../core/three-utils';
 
 type HollowState = 'emerge' | 'stalk' | 'approach' | 'frozen' | 'smash' | 'dissolve';
 
@@ -556,6 +557,9 @@ export class HollowSystem implements System {
     const h = this.hollows.get(id);
     if (!h) return;
     this.group.remove(h.mesh);
+    // reposition() reuses the mesh; only a real despawn frees it (+ its child
+    // health bar). Dawn dissolves and kills route here every night.
+    disposeObject3D(h.mesh);
     this.hollows.delete(id);
   }
 }

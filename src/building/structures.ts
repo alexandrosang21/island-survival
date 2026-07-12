@@ -8,7 +8,8 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { ActionBus } from '../core/actions';
 import type { PlacedObject, PlacedObjectType } from '../core/GameState';
-import { buildPieceMesh, PIECE_COLLIDERS, type BuildType } from './pieces';
+import { buildPieceMesh, PIECE_COLLIDERS, PIECE_SHARED_MATERIALS, type BuildType } from './pieces';
+import { disposeObject3D } from '../core/three-utils';
 
 const DOOR_OPEN_ANGLE = -1.9; // ~110°, swings inward
 
@@ -98,6 +99,9 @@ function buildDoorLeaf(): THREE.Group {
 export class Structures {
   readonly group = new THREE.Group();
   private structures = new Map<string, StructureInstance>();
+  /** Structures bucketed by type, so nearestDistance scans only campfires/beds
+   *  (a handful) instead of every wall/foundation each render frame. */
+  private byType = new Map<PlacedObjectType, Set<StructureInstance>>();
   private handleToId = new Map<number, string>();
   private time = 0;
 
@@ -153,11 +157,23 @@ export class Structures {
   /** Distance from (x, z) to the nearest structure of the given types. */
   nearestDistance(x: number, z: number, types: PlacedObjectType[]): number {
     let best = Infinity;
-    for (const s of this.structures.values()) {
-      if (!types.includes(s.type)) continue;
-      best = Math.min(best, Math.hypot(x - s.pos.x, z - s.pos.z));
+    for (const t of types) {
+      const bucket = this.byType.get(t);
+      if (!bucket) continue;
+      for (const s of bucket) best = Math.min(best, Math.hypot(x - s.pos.x, z - s.pos.z));
     }
     return best;
+  }
+
+  /** Register in the id map and the per-type bucket. */
+  private index(inst: StructureInstance): void {
+    this.structures.set(inst.id, inst);
+    let bucket = this.byType.get(inst.type);
+    if (!bucket) {
+      bucket = new Set();
+      this.byType.set(inst.type, bucket);
+    }
+    bucket.add(inst);
   }
 
   /** Per render frame: fire flicker + door swing animation. */
@@ -195,6 +211,10 @@ export class Structures {
     const inst = this.structures.get(id);
     if (!inst) return;
     this.group.remove(inst.group);
+    // Free this piece's merged geometry (per-instance) + the door leaf /
+    // campfire per-instance materials, but keep the app-lifetime shared
+    // piece materials that every other structure still references.
+    disposeObject3D(inst.group, PIECE_SHARED_MATERIALS);
     const handles = [...inst.colliderHandles];
     if (inst.door?.colliderHandle !== null && inst.door?.colliderHandle !== undefined) {
       handles.push(inst.door.colliderHandle);
@@ -205,6 +225,7 @@ export class Structures {
       this.handleToId.delete(handle);
     }
     this.structures.delete(id);
+    this.byType.get(inst.type)?.delete(inst);
   }
 
   private applyDoorState(id: string): void {
@@ -247,7 +268,7 @@ export class Structures {
         flickerSeed: this.structures.size * 2.7,
       },
     };
-    this.structures.set(obj.id, inst);
+    this.index(inst);
     inst.colliderHandles.push(
       this.createCollider(
         obj.id,
@@ -271,7 +292,7 @@ export class Structures {
       colliderHandles: [],
       rotY: obj.rotY,
     };
-    this.structures.set(obj.id, inst);
+    this.index(inst);
 
     for (const boxDef of PIECE_COLLIDERS[type]) {
       inst.colliderHandles.push(this.createBoxCollider(inst, boxDef.half, boxDef.offset));

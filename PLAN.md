@@ -83,7 +83,11 @@
 - [ ] Καιρός (βροχή → πέφτει θερμοκρασία), εποχές
 - [ ] Ψάρεμα, καλλιέργειες
 - [ ] Gamepad support, touch controls για tablet/κινητό — settings menu ✅ (ευαισθησία/FOV/σκιές/ανάλυση, persisted, από title & pause· ήχος μπαίνει με το audio pass). Game shell ✅: title screen με cinematic orbit, intro κειμένου, death screen, «Κεντρικό μενού»
-- [ ] Optimization pass — μετρήσιμο πλέον από το dev HUD (fps · ms · draw calls · tris). Σειρά προτεραιότητας όταν οι μετρήσεις το ζητήσουν (στόχοι: <500 calls σε WebGL, <5ms render JS): (1) merge τα κουτιά κάθε δομικού piece σε 1-2 meshes με 2 κοινά materials (σήμερα κάθε κουτί = δικό του mesh+material → μεγάλη βάση = εκατοντάδες calls), (2) merge σώματα ζώων/Κούφιων σε 1 geometry το καθένα (κινούνται ολόσωμα — δωρεάν), (3) LOD βλάστησης, (4) στα GLB imports να διατηρηθεί το instancing (InstancedMesh, όχι scene.clone ανά δέντρο), texture atlases, chunked terrain
+- [~] Optimization pass — μετρήσιμο πλέον από το dev HUD (fps · ms · draw calls · tris). Στόχοι: <500 calls σε WebGL, <5ms render JS.
+  - [x] (1) **merge τα κουτιά κάθε δομικού piece σε 1-2 meshes με κοινά materials** — `pieces.ts mergeByColor()`: τοίχος 10→2 meshes, θεμέλιο 11→2, σκάλα 16→2· τα materials είναι module-level shared ανά χρώμα (batching). Ήταν η αιτία του build-lag. `PIECE_SHARED_MATERIALS` για να μη γίνονται dispose.
+  - [x] **Resource lifecycle**: `core/three-utils.ts disposeObject3D()` σε ΟΛΑ τα removal paths (δομές demolish/raid, ζώα/Κούφιοι despawn, βέλη, viewmodel swap, Σακίδιο rebuild) — έκλεισε τα GPU leaks (πριν: κανένα `.dispose()` πουθενά). Βέλη = shared geo/mat.
+  - [x] **Per-frame scans**: `structures.byType` bucket → `nearestDistance` (nearFire/canSleep) σκανάρει μόνο φωτιές/κρεβάτια, όχι όλες τις δομές· HUD element-ref caching (compass/hotbar querySelector μία φορά). Autosave `saveToSlot` σε try/catch (δεν παγώνει το render loop σε quota error).
+  - [ ] (2) merge σώματα ζώων/Κούφιων σε 1 geometry το καθένα (κινούνται ολόσωμα — δωρεάν), (3) LOD βλάστησης, (4) στα GLB imports να διατηρηθεί το instancing (InstancedMesh), texture atlases, chunked terrain. Επόμενο: InstancedMesh ανά piece-type αν το dev HUD δείξει >500 calls σε μεγάλη βάση.
 
 ## Φάση 8 — Multiplayer Co-op (μελλοντικό, αλλά προετοιμασμένο)
 Στόχος: 2-4 φίλοι στο ίδιο νησί.

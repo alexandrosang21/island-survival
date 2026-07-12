@@ -25,6 +25,7 @@ import type { ItemId } from '../survival/items';
 import { matchRecipe, findHint, type Recipe } from '../survival/crafting';
 import { buildItemUnit, pilePlacement } from './itemMeshes';
 import { STRINGS } from './strings';
+import { disposeObject3D } from '../core/three-utils';
 
 interface Tween {
   t: number;
@@ -118,6 +119,8 @@ export class BackpackView {
     opacity: 0.22,
     depthWrite: false,
   });
+  /** Shared material to spare when disposing ghost silhouettes. */
+  private ghostKeep = new Set<THREE.Material>([this.ghostMat]);
 
   constructor(
     private terrain: Terrain,
@@ -198,6 +201,14 @@ export class BackpackView {
     if (!this.isOpen) return;
     this.isOpen = false;
     this.overlayScene.remove(this.root);
+    // Free every backpack mesh so nothing lingers on the GPU while it's shut;
+    // open() rebuilds the piles from state.
+    for (const g of this.stacks.values()) disposeObject3D(g, this.ghostKeep);
+    this.stacks.clear();
+    this.itemsGroup.clear();
+    this.disposeAndClear(this.centerGroup);
+    this.centerUnits = [];
+    this.disposeAndClear(this.ghostGroup);
     this.tooltip.style.display = 'none';
     this.setHovered(null);
     this.tweenPitch(this.savedPitch);
@@ -322,6 +333,7 @@ export class BackpackView {
 
     const anchor = this.anchorFor(itemId);
     this.tweenPos(mesh, new THREE.Vector3(anchor[0], 0.02, anchor[1]), 0.3, () => {
+      disposeObject3D(mesh);
       this.centerGroup.remove(mesh);
       this.rebuildStacks();
     });
@@ -339,7 +351,7 @@ export class BackpackView {
       this.tweens.push({
         t: 0, dur: 0.22,
         apply: (k) => mesh.scale.setScalar(1 - k),
-        onDone: () => this.centerGroup.remove(mesh),
+        onDone: () => { disposeObject3D(mesh); this.centerGroup.remove(mesh); },
       });
     }
     this.centerUnits = [];
@@ -358,6 +370,7 @@ export class BackpackView {
       t: 0, dur: 1.1,
       apply: () => {},
       onDone: () => {
+        disposeObject3D(result);
         this.centerGroup.remove(result);
         this.rebuildStacks();
       },
@@ -375,7 +388,12 @@ export class BackpackView {
   }
 
   private rebuildStacks(): void {
-    for (const g of this.stacks.values()) this.itemsGroup.remove(g);
+    // Dispose the old pile meshes — this runs on every open/click/drop/craft,
+    // so skipping it was the game's fastest interactive GPU leak.
+    for (const g of this.stacks.values()) {
+      disposeObject3D(g, this.ghostKeep);
+      this.itemsGroup.remove(g);
+    }
     this.stacks.clear();
     if (this.hovered && !this.centerUnits.some((u) => u.mesh === this.hovered)) this.setHovered(null);
 
@@ -414,12 +432,18 @@ export class BackpackView {
     });
   }
 
+  /** Dispose a group's item meshes (sparing the shared ghost material) then detach them. */
+  private disposeAndClear(group: THREE.Group): void {
+    for (const c of group.children) disposeObject3D(c, this.ghostKeep);
+    group.clear();
+  }
+
   private refreshCraftState(): void {
     const ids = this.centerUnits.map((u) => u.itemId);
     this.matched = matchRecipe(ids);
     this.gear.visible = this.matched !== null;
 
-    this.ghostGroup.clear();
+    this.disposeAndClear(this.ghostGroup);
     if (!this.matched) {
       const hint = findHint(ids);
       if (hint) {
@@ -526,10 +550,10 @@ export class BackpackView {
   }
 
   private clearCenter(): void {
-    this.centerGroup.clear();
+    this.disposeAndClear(this.centerGroup);
     this.centerUnits = [];
     this.matched = null;
     this.gear.visible = false;
-    this.ghostGroup.clear();
+    this.disposeAndClear(this.ghostGroup);
   }
 }

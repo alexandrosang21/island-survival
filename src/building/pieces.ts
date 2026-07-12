@@ -4,6 +4,7 @@
  * (foundation footprint), walls are 3m wide × 2.6m tall.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ItemId } from '../survival/items';
 
 export type BuildType =
@@ -112,6 +113,68 @@ function box(w: number, h: number, d: number, x: number, y: number, z: number, c
   return m;
 }
 
+/**
+ * One MeshStandardMaterial per distinct piece color, shared across EVERY
+ * placed structure so the renderer batches them — and never disposed
+ * (app-lifetime, like the vegetation instance materials). disposeObject3D
+ * skips anything registered here, so demolishing a piece frees its merged
+ * geometry without touching these.
+ */
+const pieceMaterials = new Map<number, THREE.MeshStandardMaterial>();
+export const PIECE_SHARED_MATERIALS = new Set<THREE.Material>();
+
+function sharedPieceMaterial(hex: number): THREE.MeshStandardMaterial {
+  let m = pieceMaterials.get(hex);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color: hex, roughness: 1, flatShading: true });
+    pieceMaterials.set(hex, m);
+    PIECE_SHARED_MATERIALS.add(m);
+  }
+  return m;
+}
+
+/**
+ * Collapse a group of per-box meshes into ONE merged mesh per distinct color.
+ * A wall goes from ~10 meshes/10 materials to 2 meshes/2 shared materials, so
+ * a placed piece costs ~2 draw calls in each of the main and shadow passes
+ * instead of 10–16. Each box's local transform is baked into the merged
+ * geometry — no per-box node survives to runtime.
+ */
+function mergeByColor(src: THREE.Group): THREE.Group {
+  const byColor = new Map<number, THREE.BufferGeometry[]>();
+  src.updateMatrixWorld(true);
+  src.traverse((n) => {
+    if (!(n instanceof THREE.Mesh)) return;
+    const hex = (n.material as THREE.MeshStandardMaterial).color.getHex();
+    // Bake the box's transform, then normalize to non-indexed so mixed
+    // geometries always merge (mirrors world/vegetation colorize()).
+    const g = n.geometry.clone().applyMatrix4(n.matrixWorld).toNonIndexed();
+    const list = byColor.get(hex);
+    if (list) list.push(g);
+    else byColor.set(hex, [g]);
+  });
+
+  const out = new THREE.Group();
+  for (const [hex, geos] of byColor) {
+    const merged = mergeGeometries(geos, false);
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    const mesh = new THREE.Mesh(merged, sharedPieceMaterial(hex));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    out.add(mesh);
+  }
+
+  // Free the throwaway per-box geometries/materials we merged from.
+  src.traverse((n) => {
+    if (n instanceof THREE.Mesh) {
+      n.geometry.dispose();
+      (n.material as THREE.Material).dispose();
+    }
+  });
+  return out;
+}
+
 /** Piece origin: center of the footprint at its BASE (ground/platform level). */
 export function buildPieceMesh(type: BuildType): THREE.Group {
   const g = new THREE.Group();
@@ -196,7 +259,7 @@ export function buildPieceMesh(type: BuildType): THREE.Group {
       break;
     }
   }
-  return g;
+  return mergeByColor(g);
 
   function framePost(x: number): THREE.Mesh {
     return box(0.16, 2.6, 0.16, x, 1.3, 0, WOOD_DARK);

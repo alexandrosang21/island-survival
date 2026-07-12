@@ -201,8 +201,8 @@ async function main(): Promise<void> {
   let playedSeconds = 0;
   let autosaveTimer = 0;
   hud.onSaveSlot = (slot) => {
-    saveToSlot(state, slot);
-    hud.showToast(STRINGS.saves.saved);
+    const ok = saveToSlot(state, slot);
+    hud.showToast(ok ? STRINGS.saves.saved : STRINGS.saves.saveFailed);
     hud.refreshSaves();
   };
   hud.onLoadSlot = (slot) => {

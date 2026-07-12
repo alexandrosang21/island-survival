@@ -20,6 +20,7 @@ import type { Structures } from '../building/structures';
 import { mulberry32 } from '../world/rng';
 import type { ItemId } from '../survival/items';
 import { HealthBar } from './healthBar';
+import { disposeObject3D } from '../core/three-utils';
 
 export type AnimalKind = 'rabbit' | 'deer' | 'boar' | 'wolf';
 type AnimalState = 'idle' | 'wander' | 'flee' | 'chase' | 'dead';
@@ -481,6 +482,9 @@ export class AnimalSystem implements System {
     const animal = this.animals.get(id);
     if (!animal) return;
     this.group.remove(animal.mesh);
+    // Frees the animal's geometries/materials AND its child health bar —
+    // otherwise every dawn wolf-cull and every hunt leaks GPU memory.
+    disposeObject3D(animal.mesh);
     this.animals.delete(id);
   }
 }

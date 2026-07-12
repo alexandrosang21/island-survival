@@ -76,9 +76,21 @@ function withDefaults(data: Record<string, unknown>): GameState {
 
 // ---------- localStorage layer ----------
 
-export function saveToSlot(state: GameState, slot: number): void {
-  localStorage.setItem(SLOT_KEY(slot), encodeSave(state));
-  localStorage.setItem(ACTIVE_KEY, String(slot));
+/**
+ * Persist to a slot. Returns false instead of throwing on a localStorage
+ * failure (quota exceeded, private-mode denial) — the autosave runs inside
+ * the render loop, so an uncaught throw here would halt the whole game.
+ * Callers that can surface UI feedback check the return value.
+ */
+export function saveToSlot(state: GameState, slot: number): boolean {
+  try {
+    localStorage.setItem(SLOT_KEY(slot), encodeSave(state));
+    localStorage.setItem(ACTIVE_KEY, String(slot));
+    return true;
+  } catch (err) {
+    console.error('saveToSlot failed', err);
+    return false;
+  }
 }
 
 export function loadSlot(slot: number): { state: GameState; savedAt: string } | null {

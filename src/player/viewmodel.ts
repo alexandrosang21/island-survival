@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { buildItemUnit } from '../ui/itemMeshes';
+import { disposeObject3D } from '../core/three-utils';
 import type { ItemId } from '../survival/items';
 
 const REST_POS = new THREE.Vector3(0.38, -0.34, -0.62);
@@ -28,6 +29,9 @@ export class Viewmodel {
   setItem(itemId: ItemId | null): void {
     if (itemId === this.current) return;
     this.current = itemId;
+    // Free the previously held item before swapping (fires only on real
+    // weapon changes since we early-return above when unchanged).
+    for (const child of this.holder.children) disposeObject3D(child);
     this.holder.clear();
     if (!itemId) return;
     const mesh = buildItemUnit(itemId);
