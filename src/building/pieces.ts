@@ -8,13 +8,17 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ItemId } from '../survival/items';
 
 export type BuildType =
-  | 'foundation' | 'wall' | 'wall_door' | 'wall_window' | 'roof' | 'stairs' | 'chest' | 'bed';
+  | 'foundation' | 'wall' | 'wall_door' | 'wall_window' | 'roof' | 'floor' | 'stairs'
+  | 'chest' | 'bed';
 
 export const GRID = 3; // foundation edge length
 export const FOUNDATION_TOP = 0.3;
 export const WALL_HEIGHT = 2.6;
 /** Walking surface of a roof slab above the piece's base (collider top). */
 export const ROOF_TOP = 0.14;
+/** Floor deck walking surface above its base — kept equal to ROOF_TOP so
+ *  floors and roofs form one continuous storey surface. */
+export const FLOOR_TOP = ROOF_TOP;
 /**
  * Stairs top out flush with the WALL top — nothing pokes above the wall
  * line. The remaining ROOF_TOP (0.14) onto the neighbouring roof slab is
@@ -34,6 +38,7 @@ export const BUILD_DEFS: BuildDef[] = [
   { type: 'wall_door', cost: [{ itemId: 'log', count: 3 }] },
   { type: 'wall_window', cost: [{ itemId: 'log', count: 3 }] },
   { type: 'roof', cost: [{ itemId: 'log', count: 3 }, { itemId: 'stick', count: 2 }] },
+  { type: 'floor', cost: [{ itemId: 'log', count: 3 }, { itemId: 'stick', count: 2 }] },
   { type: 'stairs', cost: [{ itemId: 'log', count: 3 }, { itemId: 'stick', count: 2 }] },
   { type: 'chest', cost: [{ itemId: 'log', count: 2 }, { itemId: 'rope', count: 1 }] },
   { type: 'bed', cost: [{ itemId: 'log', count: 2 }, { itemId: 'fiber', count: 4 }] },
@@ -50,6 +55,7 @@ export const STRUCTURE_HP: Record<string, number> = {
   wall_door: 110,
   wall_window: 110,
   roof: 100,
+  floor: 120,
   stairs: 100,
   chest: 60,
   bed: 60,
@@ -77,6 +83,7 @@ export const PIECE_COLLIDERS: Record<BuildType, ColliderBox[]> = {
     { half: [0.525, 0.45, 0.09], offset: [0.975, 1.5, 0] },
   ],
   roof: [{ half: [1.6, 0.07, 1.6], offset: [0, 0.07, 0] }],
+  floor: [{ half: [1.5, 0.07, 1.5], offset: [0, 0.07, 0] }],
   stairs: stairTreads(),
   chest: [{ half: [0.45, 0.35, 0.3], offset: [0, 0.35, 0] }],
   bed: [{ half: [0.55, 0.25, 1.05], offset: [0, 0.25, 0] }],
@@ -219,6 +226,17 @@ export function buildPieceMesh(type: BuildType): THREE.Group {
       g.add(box(3.2, 0.12, 3.2, 0, 0.08, 0));
       g.add(box(3.2, 0.14, 0.24, 0, -0.04, -1.1, WOOD_DARK));
       g.add(box(3.2, 0.14, 0.24, 0, -0.04, 1.1, WOOD_DARK));
+      break;
+    }
+    case 'floor': {
+      // Plank deck: walking surface flush at FLOOR_TOP, joists framing below.
+      for (let i = 0; i < 5; i++) {
+        g.add(box(3, 0.1, 0.55, 0, FLOOR_TOP - 0.05, -1.2 + i * 0.6));
+      }
+      g.add(box(3, 0.1, 0.16, 0, 0.04, -1.42, WOOD_DARK));
+      g.add(box(3, 0.1, 0.16, 0, 0.04, 1.42, WOOD_DARK));
+      g.add(box(0.16, 0.1, 3, -1.42, 0.04, 0, WOOD_DARK));
+      g.add(box(0.16, 0.1, 3, 1.42, 0.04, 0, WOOD_DARK));
       break;
     }
     case 'stairs': {

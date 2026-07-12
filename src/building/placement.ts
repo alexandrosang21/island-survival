@@ -30,7 +30,7 @@ import type { ItemId } from '../survival/items';
 import { canAfford } from '../survival/crafting';
 import { buildCampfireMesh } from './structures';
 import {
-  BUILD_DEFS, buildDefFor, buildPieceMesh, FOUNDATION_TOP, GRID, ROOF_TOP, WALL_HEIGHT,
+  BUILD_DEFS, buildDefFor, buildPieceMesh, FLOOR_TOP, FOUNDATION_TOP, GRID, ROOF_TOP, WALL_HEIGHT,
   type BuildType,
 } from './pieces';
 
@@ -210,6 +210,8 @@ export class PlacementSystem implements System {
         list.push({ x: o.pos[0], y: o.pos[1] + FOUNDATION_TOP, z: o.pos[2], rotY: o.rotY });
       } else if (o.type === 'roof') {
         list.push({ x: o.pos[0], y: o.pos[1] + ROOF_TOP, z: o.pos[2], rotY: o.rotY });
+      } else if (o.type === 'floor') {
+        list.push({ x: o.pos[0], y: o.pos[1] + FLOOR_TOP, z: o.pos[2], rotY: o.rotY });
       }
     }
     return list;
@@ -241,6 +243,8 @@ export class PlacementSystem implements System {
         return this.wallGhost(tx, tz);
       case 'roof':
         return this.roofGhost(tx, tz);
+      case 'floor':
+        return this.floorGhost(tx, tz);
       case 'stairs':
         return this.stairsGhost(tx, tz);
       case 'chest':
@@ -340,6 +344,53 @@ export class PlacementSystem implements System {
     }
     if (best) return best;
     return { x: tx, y: this.terrain.heightAt(tx, tz) + 2.5, z: tz, rotY: 0, valid: false };
+  }
+
+  /**
+   * Floor deck — the upper storey. Two snaps, nearest to the aim point wins:
+   *  (a) a storey UP, centered over any platform below (floor on top of walls),
+   *  (b) edge-to-edge with an existing elevated floor/roof at the same height,
+   *      to widen the storey or cantilever out past the walls beneath.
+   */
+  private floorGhost(tx: number, tz: number): GhostTransform {
+    let best: GhostTransform | null = null;
+    let bestScore = Infinity;
+
+    for (const p of this.platforms()) {
+      const d = Math.hypot(tx - p.x, tz - p.z);
+      const y = p.y + WALL_HEIGHT;
+      const score = d + this.storeyBias(p.y);
+      if (d < SNAP_RANGE + 1 && score < bestScore && !this.deckAt(p.x, p.z, y)) {
+        best = { x: p.x, y, z: p.z, rotY: p.rotY, valid: true };
+        bestScore = score;
+      }
+    }
+
+    for (const o of this.bus.state.world.placedObjects) {
+      if (o.type !== 'floor' && o.type !== 'roof') continue;
+      for (let k = 0; k < 4; k++) {
+        const a = o.rotY + (k * Math.PI) / 2;
+        const cx = o.pos[0] + Math.sin(a) * GRID;
+        const cz = o.pos[2] + Math.cos(a) * GRID;
+        const d = Math.hypot(tx - cx, tz - cz);
+        const score = d + this.storeyBias(o.pos[1]);
+        if (d < SNAP_RANGE && score < bestScore && !this.deckAt(cx, cz, o.pos[1])) {
+          best = { x: cx, y: o.pos[1], z: cz, rotY: o.rotY, valid: true };
+          bestScore = score;
+        }
+      }
+    }
+
+    if (best) return best;
+    return { x: tx, y: this.terrain.heightAt(tx, tz) + 2.5, z: tz, rotY: 0, valid: false };
+  }
+
+  /** A floor or roof already occupies the cell at (x, z) near height y. */
+  private deckAt(x: number, z: number, y: number): boolean {
+    return this.bus.state.world.placedObjects.some(
+      (o) => (o.type === 'floor' || o.type === 'roof') &&
+        Math.hypot(o.pos[0] - x, o.pos[2] - z) < 1.5 && Math.abs(o.pos[1] - y) < 1,
+    );
   }
 
   /** Stairs fill a platform cell, base at its surface, climbing one storey. */
