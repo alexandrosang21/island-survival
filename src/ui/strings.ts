@@ -56,6 +56,7 @@ export const STRINGS = {
     bandage: 'Επίδεσμος',
     hide_vest: 'Δερμάτινο γιλέκο',
     hide_helmet: 'Δερμάτινο κράνος',
+    knife_stone: 'Πέτρινο μαχαίρι',
   } satisfies Record<ItemId, string>,
 
   animals: {

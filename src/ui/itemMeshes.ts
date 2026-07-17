@@ -171,6 +171,22 @@ export function buildItemUnit(itemId: ItemId): THREE.Group {
       g.add(band);
       break;
     }
+    case 'knife_stone': {
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.16, 6), mat(0x7a5c39));
+      handle.rotation.z = Math.PI / 2;
+      handle.position.set(-0.08, 0.02, 0);
+      g.add(handle);
+      const blade = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.2, 4), mat(0x8b8578));
+      blade.rotation.z = -Math.PI / 2;
+      blade.scale.set(1, 1, 0.4); // flatten into a blade
+      blade.position.set(0.1, 0.02, 0);
+      g.add(blade);
+      const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.006, 5, 8), mat(0xa98653));
+      wrap.rotation.y = Math.PI / 2;
+      wrap.position.set(-0.02, 0.02, 0);
+      g.add(wrap);
+      break;
+    }
   }
   return g;
 }

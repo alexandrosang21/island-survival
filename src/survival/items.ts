@@ -6,7 +6,7 @@ export type ItemId =
   | 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone'
   | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled'
   | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood' | 'bow_wood' | 'arrow'
-  | 'bandage' | 'hide_vest' | 'hide_helmet';
+  | 'bandage' | 'hide_vest' | 'hide_helmet' | 'knife_stone';
 
 export interface ItemDef {
   id: ItemId;
@@ -65,7 +65,11 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   bandage: { id: 'bandage', stack: 5, consumable: { health: 35 } },
   hide_vest: { id: 'hide_vest', stack: 1, armor: { damageFactor: 0.75 } },
   hide_helmet: { id: 'hide_helmet', stack: 1, armor: { damageFactor: 0.9 } },
+  knife_stone: { id: 'knife_stone', stack: 1 },
 };
+
+/** Weapon whose skinning bonus doubles hide dropped from a kill. */
+export const SKINNING_KNIFE: ItemId = 'knife_stone';
 
 /**
  * Combined incoming-damage multiplier from all armor pieces carried (each
@@ -88,6 +92,7 @@ export const ARROW_SPEED = 30;
 export const WEAPON_DAMAGE: Array<{ itemId: ItemId; damage: number }> = [
   { itemId: 'axe_stone', damage: 30 },
   { itemId: 'club_wood', damage: 20 },
+  { itemId: 'knife_stone', damage: 14 },
 ];
 export const BARE_HANDS_DAMAGE = 8;
 
