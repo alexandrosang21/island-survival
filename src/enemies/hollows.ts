@@ -366,7 +366,7 @@ export class HollowSystem implements System {
             const blocker = this.lineOfSightBlocker(h, px, pz);
             if (blocker === null) {
               h.attackTimer = ATTACK_COOLDOWN;
-              this.bus.dispatch({ type: 'MODIFY_STATS', health: -ATTACK_DAMAGE });
+              this.bus.dispatch({ type: 'HURT_PLAYER', amount: ATTACK_DAMAGE });
               this.onPlayerHit?.();
             } else if (blocker) {
               // A wall stands between it and you — it turns on the wall.

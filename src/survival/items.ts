@@ -5,7 +5,8 @@
 export type ItemId =
   | 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone'
   | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled'
-  | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood' | 'bow_wood' | 'arrow';
+  | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood' | 'bow_wood' | 'arrow'
+  | 'bandage' | 'hide_vest' | 'hide_helmet';
 
 export interface ItemDef {
   id: ItemId;
@@ -16,6 +17,8 @@ export interface ItemDef {
     hunger?: number;
     thirst?: number;
     energy?: number;
+    /** Restores health (bandage). */
+    health?: number;
     /** Probability of getting sick (health hit) — raw lake water. */
     sickChance?: number;
     /** Item left behind after consuming (drained container). */
@@ -23,6 +26,12 @@ export interface ItemDef {
   };
   /** Hotbar key starts placement mode for this structure instead of consuming. */
   placeable?: 'campfire';
+  /**
+   * Passive armor: incoming enemy damage is multiplied by this factor while
+   * the item is carried (0.75 = −25%). Factors of different pieces stack
+   * multiplicatively. Not equipped explicitly yet — carrying = wearing (v1).
+   */
+  armor?: { damageFactor: number };
 }
 
 // `stack` is the TOTAL carry cap per item type — each type occupies exactly
@@ -53,7 +62,24 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   club_wood: { id: 'club_wood', stack: 1 },
   bow_wood: { id: 'bow_wood', stack: 1 },
   arrow: { id: 'arrow', stack: 30 },
+  bandage: { id: 'bandage', stack: 5, consumable: { health: 35 } },
+  hide_vest: { id: 'hide_vest', stack: 1, armor: { damageFactor: 0.75 } },
+  hide_helmet: { id: 'hide_helmet', stack: 1, armor: { damageFactor: 0.9 } },
 };
+
+/**
+ * Combined incoming-damage multiplier from all armor pieces carried (each
+ * distinct piece counts once; multiples don't stack extra). 1 = no armor.
+ */
+export function armorDamageFactor(inventory: Array<{ itemId: ItemId; count: number }>): number {
+  const worn = new Set<ItemId>();
+  for (const slot of inventory) {
+    if (slot.count > 0 && ITEM_DEFS[slot.itemId].armor) worn.add(slot.itemId);
+  }
+  let factor = 1;
+  for (const id of worn) factor *= ITEM_DEFS[id].armor!.damageFactor;
+  return factor;
+}
 
 export const BOW_DAMAGE = 26;
 export const ARROW_SPEED = 30;

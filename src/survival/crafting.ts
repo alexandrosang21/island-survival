@@ -70,6 +70,30 @@ export const RECIPES: Recipe[] = [
     ],
     result: { itemId: 'arrow', count: 3 },
   },
+  {
+    id: 'bandage',
+    ingredients: [
+      { itemId: 'fiber', count: 3 },
+      { itemId: 'hide', count: 1 },
+    ],
+    result: { itemId: 'bandage', count: 1 },
+  },
+  {
+    id: 'hide_vest',
+    ingredients: [
+      { itemId: 'hide', count: 4 },
+      { itemId: 'rope', count: 2 },
+    ],
+    result: { itemId: 'hide_vest', count: 1 },
+  },
+  {
+    id: 'hide_helmet',
+    ingredients: [
+      { itemId: 'hide', count: 2 },
+      { itemId: 'rope', count: 1 },
+    ],
+    result: { itemId: 'hide_helmet', count: 1 },
+  },
 ];
 
 function toCounts(items: ItemId[]): Map<ItemId, number> {

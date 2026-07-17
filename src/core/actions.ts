@@ -6,7 +6,7 @@
  */
 import type { GameState, InventorySlot, PlacedObjectType } from './GameState';
 import { CONTAINER_SLOTS, INVENTORY_SLOTS, NIGHT_START } from './GameState';
-import { ITEM_DEFS, type ItemId } from '../survival/items';
+import { ITEM_DEFS, armorDamageFactor, type ItemId } from '../survival/items';
 import { RECIPES, canAfford, countItem } from '../survival/crafting';
 import { isWeapon } from '../survival/items';
 import { MAX_LEVEL, QUESTS, sprintDrainFactor, xpForNextLevel } from '../survival/quests';
@@ -21,6 +21,7 @@ export type Action =
   | { type: 'ADD_ITEM'; itemId: ItemId; count: number }
   | { type: 'REMOVE_ITEM'; itemId: ItemId; count: number }
   | { type: 'MODIFY_STATS'; health?: number; hunger?: number; thirst?: number; energy?: number }
+  | { type: 'HURT_PLAYER'; amount: number }
   | { type: 'EQUIP'; itemId: ItemId | null }
   | { type: 'STATS_TICK'; dt: number; sprinting: boolean }
   | { type: 'CRAFT'; recipeId: string }
@@ -226,6 +227,14 @@ export function applyAction(state: GameState, action: Action): void {
       s.hunger = clamp01to100(s.hunger + (action.hunger ?? 0));
       s.thirst = clamp01to100(s.thirst + (action.thirst ?? 0));
       s.energy = clamp01to100(s.energy + (action.energy ?? 0));
+      break;
+    }
+
+    case 'HURT_PLAYER': {
+      // Single choke point for enemy damage, so armor applies here only —
+      // never to sickness, starvation, or healing (those use MODIFY_STATS).
+      const s = state.survival;
+      s.health = clamp01to100(s.health - action.amount * armorDamageFactor(state.inventory));
       break;
     }
 

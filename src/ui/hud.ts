@@ -11,7 +11,7 @@ import type { InteractionTarget } from '../player/interaction';
 import type { PlacementHudInfo } from '../building/placement';
 import { BUILD_DEFS, buildDefFor } from '../building/pieces';
 import { canAfford, countItem, RECIPES } from '../survival/crafting';
-import { ITEM_DEFS } from '../survival/items';
+import { ITEM_DEFS, armorDamageFactor } from '../survival/items';
 import { AUTOSAVE_SLOT, listSaves } from '../save/persistence';
 import { STRINGS } from './strings';
 
@@ -64,6 +64,7 @@ export class Hud {
         <span class="chip" id="chip-tired" title="Εξάντληση">⚡</span>
         <span class="chip" id="chip-night" title="Νύχτα">🌙</span>
         <span class="chip chip-good" id="chip-fire" title="Στο φως της φωτιάς">🔥</span>
+        <span class="chip chip-good" id="chip-armor" title="Θωρακισμένος">🛡</span>
       </div>
       <div id="level-badge">
         <span id="level-num">1</span>
@@ -352,6 +353,7 @@ export class Hud {
     set('chip-tired', s.energy < 10, s.energy <= 2);
     set('chip-night', night);
     set('chip-fire', nearFire);
+    set('chip-armor', armorDamageFactor(state.inventory) < 1);
   }
 
   private renderLevel(state: GameState): void {

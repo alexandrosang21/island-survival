@@ -350,6 +350,7 @@ export class InteractionSystem implements System {
         hunger: c.hunger ?? 0,
         thirst: c.thirst ?? 0,
         energy: c.energy ?? 0,
+        health: c.health ?? 0,
       });
       this.bus.dispatch({ type: 'REMOVE_ITEM', itemId: slot.itemId, count: 1 });
       if (c.returnsItem) this.bus.dispatch({ type: 'ADD_ITEM', itemId: c.returnsItem, count: 1 });

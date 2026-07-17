@@ -53,6 +53,9 @@ export const STRINGS = {
     club_wood: 'Ρόπαλο',
     bow_wood: 'Ξύλινο τόξο',
     arrow: 'Βέλος',
+    bandage: 'Επίδεσμος',
+    hide_vest: 'Δερμάτινο γιλέκο',
+    hide_helmet: 'Δερμάτινο κράνος',
   } satisfies Record<ItemId, string>,
 
   animals: {

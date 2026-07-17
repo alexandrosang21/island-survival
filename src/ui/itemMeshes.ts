@@ -137,6 +137,40 @@ export function buildItemUnit(itemId: ItemId): THREE.Group {
       g.add(wrap);
       break;
     }
+    case 'bandage': {
+      const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.07, 10), mat(0xf3ece0, { rough: 0.8 }));
+      roll.rotation.x = Math.PI / 2;
+      roll.position.y = 0.05;
+      g.add(roll);
+      const crossM = mat(0xc0392b, { rough: 0.6 });
+      g.add(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.016, 0.012), crossM).translateY(0.05).translateZ(0.036));
+      const v = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.05, 0.012), crossM);
+      v.position.set(0, 0.05, 0.036);
+      g.add(v);
+      break;
+    }
+    case 'hide_vest': {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.08), mat(0x6f4a2c));
+      body.position.y = 0.14;
+      g.add(body);
+      for (const x of [-0.07, 0.07]) {
+        const strap = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.28, 0.09), mat(0x4f3420));
+        strap.position.set(x, 0.14, 0);
+        g.add(strap);
+      }
+      break;
+    }
+    case 'hide_helmet': {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(0x6f4a2c));
+      cap.scale.set(1, 0.85, 1);
+      cap.position.y = 0.03;
+      g.add(cap);
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.014, 6, 14), mat(0x4f3420));
+      band.rotation.x = -Math.PI / 2;
+      band.position.y = 0.035;
+      g.add(band);
+      break;
+    }
   }
   return g;
 }

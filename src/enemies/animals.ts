@@ -373,7 +373,7 @@ export class AnimalSystem implements System {
           const py = this.bus.state.player.pos[1] + 0.6;
           if (this.hasLineOfSight(animal.pos, px, py, pz)) {
             animal.attackTimer = def.attackCooldown;
-            this.bus.dispatch({ type: 'MODIFY_STATS', health: -def.attackDamage });
+            this.bus.dispatch({ type: 'HURT_PLAYER', amount: def.attackDamage });
             this.onPlayerHit?.();
           }
         }
