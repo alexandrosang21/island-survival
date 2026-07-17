@@ -171,6 +171,32 @@ export function buildItemUnit(itemId: ItemId): THREE.Group {
       g.add(band);
       break;
     }
+    case 'torch': {
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.28, 6), mat(0x6b4a2b));
+      handle.rotation.z = Math.PI / 2;
+      handle.position.set(-0.06, 0.03, 0);
+      g.add(handle);
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.028, 0.08, 6), mat(0x4f3420));
+      head.rotation.z = Math.PI / 2;
+      head.position.set(0.12, 0.03, 0);
+      g.add(head);
+      const flameMat = new THREE.MeshStandardMaterial({
+        color: 0xff8c2a, emissive: 0xff6a00, emissiveIntensity: 1.8,
+        transparent: true, opacity: 0.9, depthWrite: false,
+      });
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.17, 6), flameMat);
+      flame.rotation.z = -Math.PI / 2;
+      flame.position.set(0.23, 0.03, 0);
+      flame.name = 'flame';
+      g.add(flame);
+      const innerMat = flameMat.clone();
+      innerMat.color.setHex(0xffd45c);
+      const inner = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.1, 6), innerMat);
+      inner.rotation.z = -Math.PI / 2;
+      inner.position.set(0.2, 0.03, 0);
+      g.add(inner);
+      break;
+    }
     case 'knife_stone': {
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.16, 6), mat(0x7a5c39));
       handle.rotation.z = Math.PI / 2;

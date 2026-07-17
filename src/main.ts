@@ -20,6 +20,7 @@ import { PlayerController } from './player/controller';
 import { InteractionSystem } from './player/interaction';
 import { ArrowSystem } from './player/archery';
 import { Viewmodel } from './player/viewmodel';
+import { TorchSystem } from './player/torch';
 import { QuestsPanel } from './ui/questsPanel';
 import { QUESTS } from './survival/quests';
 import { StatsSystem } from './survival/stats';
@@ -139,6 +140,7 @@ async function main(): Promise<void> {
   // ---- Quests/XP + first-person viewmodel ----
   scene.add(camera); // the held item is a child of the camera
   const viewmodel = new Viewmodel(camera);
+  const torch = new TorchSystem(camera, bus);
   const questsPanel = new QuestsPanel();
   interaction.onSwing = () => viewmodel.swing();
   animals.onKill = (kind) => {
@@ -251,7 +253,16 @@ async function main(): Promise<void> {
       animals.updateVisual(renderDt, camera);
       hollows.updateVisual(renderDt, camera);
       physicsDebug.update();
+
+      // Held torch: burn fuel, drive the light, and expose it to the enemy
+      // fire-fear as a mobile firelight at the player's position.
+      torch.update(renderDt);
+      const torchFire = torch.lit ? { x: state.player.pos[0], z: state.player.pos[2] } : null;
+      animals.litTorch = torchFire;
+      hollows.litTorch = torchFire;
+
       const nearFire =
+        torch.lit ||
         structures.nearestDistance(state.player.pos[0], state.player.pos[2], ['campfire']) < 9;
       hud.update(
         renderDt, dayNight.clockText, state, interaction.target,

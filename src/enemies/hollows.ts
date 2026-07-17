@@ -127,6 +127,8 @@ export class HollowSystem implements System {
   onRaidStart: (() => void) | null = null;
   /** Fired when the player fells one (not on dawn dissolves). */
   onKill: (() => void) | null = null;
+  /** Mobile firelight (the player's lit torch), or null. Set by main. */
+  litTorch: { x: number; z: number } | null = null;
 
   private hollows = new Map<string, Hollow>();
   private nextId = 0;
@@ -330,7 +332,7 @@ export class HollowSystem implements System {
         this.step(h, STALK_SPEED, dt);
 
         const playerNearFire =
-          this.structures.nearestDistance(px, pz, ['campfire']) < 12;
+          this.fireDistance(px, pz) < 12;
         if (h.stateTimer <= 0 && !playerNearFire) {
           h.state = 'approach';
           h.stateTimer = 25;
@@ -411,6 +413,13 @@ export class HollowSystem implements System {
     }
   }
 
+  /** Distance to the nearest firelight — placed campfires or the held torch. */
+  private fireDistance(x: number, z: number): number {
+    let d = this.structures.nearestDistance(x, z, ['campfire']);
+    if (this.litTorch) d = Math.min(d, Math.hypot(x - this.litTorch.x, z - this.litTorch.z));
+    return d;
+  }
+
   /**
    * null = clear shot; a structure id = that structure blocks the hit;
    * '' = blocked by something unbreakable (terrain, tree).
@@ -458,7 +467,7 @@ export class HollowSystem implements System {
     const blocked =
       this.terrain.slopeAt(nx, nz) > 0.8 ||
       this.terrain.heightAt(nx, nz) < 0.6 ||
-      this.structures.nearestDistance(nx, nz, ['campfire']) < FIRE_FEAR_RADIUS;
+      this.fireDistance(nx, nz) < FIRE_FEAR_RADIUS;
     if (blocked) {
       if (h.state === 'approach') {
         h.moving = false; // pacing at the edge of the firelight

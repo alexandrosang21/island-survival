@@ -17,7 +17,7 @@ import type { AnimalSystem, AnimalKind } from '../enemies/animals';
 import type { HollowSystem } from '../enemies/hollows';
 import type { PlayerController } from './controller';
 import {
-  BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, isWeapon, type ItemId,
+  BARE_HANDS_DAMAGE, HARVEST_RULES, ITEM_DEFS, WEAPON_DAMAGE, isEquippable, type ItemId,
 } from '../survival/items';
 import { countItem, getHotbarStacks, hasItem } from '../survival/crafting';
 import { meleeBonus } from '../survival/quests';
@@ -334,7 +334,7 @@ export class InteractionSystem implements System {
         this.onPlaceRequest?.(slot.itemId);
         continue;
       }
-      if (isWeapon(slot.itemId)) {
+      if (isEquippable(slot.itemId)) {
         // Toggle equip, with confirmation of what's now in hand.
         const next = this.bus.state.player.equippedWeapon === slot.itemId ? null : slot.itemId;
         this.bus.dispatch({ type: 'EQUIP', itemId: next });

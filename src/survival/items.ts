@@ -6,7 +6,7 @@ export type ItemId =
   | 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone'
   | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled'
   | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood' | 'bow_wood' | 'arrow'
-  | 'bandage' | 'hide_vest' | 'hide_helmet' | 'knife_stone';
+  | 'bandage' | 'hide_vest' | 'hide_helmet' | 'knife_stone' | 'torch';
 
 export interface ItemDef {
   id: ItemId;
@@ -66,6 +66,7 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   hide_vest: { id: 'hide_vest', stack: 1, armor: { damageFactor: 0.75 } },
   hide_helmet: { id: 'hide_helmet', stack: 1, armor: { damageFactor: 0.9 } },
   knife_stone: { id: 'knife_stone', stack: 1 },
+  torch: { id: 'torch', stack: 5 },
 };
 
 /** Weapon whose skinning bonus doubles hide dropped from a kill. */
@@ -101,13 +102,18 @@ export function isWeapon(itemId: ItemId): boolean {
   return itemId === 'bow_wood' || WEAPON_DAMAGE.some((w) => w.itemId === itemId);
 }
 
+/** Held in-hand via the hotbar: weapons + the torch (light tool, no combat role). */
+export function isEquippable(itemId: ItemId): boolean {
+  return isWeapon(itemId) || itemId === 'torch';
+}
+
 /**
  * Only usable items occupy hotbar slots: consumables, placeables, weapons.
  * Raw materials (logs, stones, fiber, hide...) live in the bag alone.
  */
 export function isHotbarItem(itemId: ItemId): boolean {
   const def = ITEM_DEFS[itemId];
-  return !!def.consumable || !!def.placeable || isWeapon(itemId);
+  return !!def.consumable || !!def.placeable || isEquippable(itemId);
 }
 
 export interface HarvestRule {

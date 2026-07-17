@@ -165,6 +165,8 @@ export class AnimalSystem implements System {
   readonly group = new THREE.Group();
   onPlayerHit: (() => void) | null = null;
   onKill: ((kind: AnimalKind) => void) | null = null;
+  /** Mobile firelight (the player's lit torch), or null. Set by main. */
+  litTorch: { x: number; z: number } | null = null;
 
   private animals = new Map<string, Animal>();
   private nextId = 0;
@@ -275,6 +277,13 @@ export class AnimalSystem implements System {
   }
 
   /** Horizontal probe: a solid collider (wall, tree trunk) within a step ahead. */
+  /** Distance to the nearest firelight — placed campfires or the held torch. */
+  private fireDistance(x: number, z: number): number {
+    let d = this.structures.nearestDistance(x, z, ['campfire']);
+    if (this.litTorch) d = Math.min(d, Math.hypot(x - this.litTorch.x, z - this.litTorch.z));
+    return d;
+  }
+
   private solidAhead(pos: THREE.Vector3, yaw: number): boolean {
     const ray = new this.rapier.Ray(
       { x: pos.x, y: pos.y + 0.55, z: pos.z },
@@ -408,8 +417,7 @@ export class AnimalSystem implements System {
       this.terrain.slopeAt(nx, nz) > 0.75 ||
       this.terrain.heightAt(nx, nz) < 0.6 ||
       this.solidAhead(animal.pos, animal.yaw) ||
-      (animal.kind === 'wolf' &&
-        this.structures.nearestDistance(nx, nz, ['campfire']) < FIRE_FEAR_RADIUS);
+      (animal.kind === 'wolf' && this.fireDistance(nx, nz) < FIRE_FEAR_RADIUS);
     if (blocked) {
       if (animal.state === 'chase') {
         animal.moving = false; // wolf pacing at the firelight's edge
