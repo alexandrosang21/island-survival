@@ -123,8 +123,16 @@ export class AudioSystem {
       }
     }
     this.files.set(id, found.length > 0 ? found : 'missing');
-    // A loop already running on a synth buffer picks up the real file on
-    // its next setLoop(false) → setLoop(true) cycle (day/night switches).
+    // Hot-swap: a loop already running on its synth placeholder restarts on
+    // the real recording — always-on loops (waves) would otherwise never
+    // pick the file up.
+    const running = this.loops.get(id);
+    if (found.length > 0 && running) {
+      const volume = running.gain.gain.value;
+      running.src.stop();
+      this.loops.delete(id);
+      this.setLoop(id, true, volume);
+    }
   }
 
   // ---------- procedural placeholders ----------

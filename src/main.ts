@@ -200,6 +200,8 @@ async function main(): Promise<void> {
   bus.subscribe((action, s) => {
     switch (action.type) {
       case 'ADD_ITEM': audio.play('pickup', 0.7); break;
+      case 'TAKE_ITEM':
+      case 'STORE_ITEM': audio.play('pickup', 0.4); break;
       case 'CRAFT': audio.play('craft_done'); break;
       case 'BUILD': audio.play('build_place'); break;
       case 'PLACE_OBJECT':
@@ -405,7 +407,10 @@ async function main(): Promise<void> {
         backpack.toggle(camera);
         audio.play(backpack.isOpen ? 'backpack_open' : 'backpack_close', 0.7);
       }
-      if (backpack.isOpen && input.consumeKey('Escape')) backpack.close(true);
+      if (backpack.isOpen && input.consumeKey('Escape')) {
+        backpack.close(true);
+        audio.play('backpack_close', 0.7);
+      }
       if (chestPanel.isOpen && (input.consumeKey('Escape') || input.consumeKey('KeyE'))) {
         chestPanel.close();
       }
