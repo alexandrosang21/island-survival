@@ -6,7 +6,7 @@ export type ItemId =
   | 'log' | 'stick' | 'stone' | 'berries' | 'fiber' | 'rope' | 'axe_stone'
   | 'campfire_kit' | 'container_empty' | 'container_water' | 'container_boiled'
   | 'meat_raw' | 'meat_cooked' | 'hide' | 'club_wood' | 'bow_wood' | 'arrow'
-  | 'bandage' | 'hide_vest' | 'hide_helmet' | 'knife_stone' | 'torch';
+  | 'bandage' | 'hide_vest' | 'hide_helmet' | 'knife_stone' | 'torch' | 'shield_wood';
 
 export interface ItemDef {
   id: ItemId;
@@ -67,7 +67,11 @@ export const ITEM_DEFS: Record<ItemId, ItemDef> = {
   hide_helmet: { id: 'hide_helmet', stack: 1, armor: { damageFactor: 0.9 } },
   knife_stone: { id: 'knife_stone', stack: 1 },
   torch: { id: 'torch', stack: 5 },
+  shield_wood: { id: 'shield_wood', stack: 1 },
 };
+
+/** Energy spent to absorb one enemy hit with the wooden shield raised. */
+export const BLOCK_ENERGY_COST = 6;
 
 /** Weapon whose skinning bonus doubles hide dropped from a kill. */
 export const SKINNING_KNIFE: ItemId = 'knife_stone';

@@ -20,6 +20,10 @@ export class QuestsPanel {
     return !this.el.classList.contains('hidden');
   }
 
+  close(): void {
+    this.el.classList.add('hidden');
+  }
+
   toggle(state: GameState): void {
     if (this.isOpen) {
       this.el.classList.add('hidden');

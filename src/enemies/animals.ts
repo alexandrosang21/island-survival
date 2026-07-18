@@ -167,6 +167,9 @@ export class AnimalSystem implements System {
   onKill: ((kind: AnimalKind) => void) | null = null;
   /** Mobile firelight (the player's lit torch), or null. Set by main. */
   litTorch: { x: number; z: number } | null = null;
+  /** Shield check: given the attacker's position, is this hit blocked? Set by main. */
+  playerBlock: ((x: number, z: number) => boolean) | null = null;
+  onBlocked: (() => void) | null = null;
 
   private animals = new Map<string, Animal>();
   private nextId = 0;
@@ -385,8 +388,12 @@ export class AnimalSystem implements System {
           const py = this.bus.state.player.pos[1] + 0.6;
           if (this.hasLineOfSight(animal.pos, px, py, pz)) {
             animal.attackTimer = def.attackCooldown;
-            this.bus.dispatch({ type: 'HURT_PLAYER', amount: def.attackDamage });
-            this.onPlayerHit?.();
+            if (this.playerBlock?.(animal.pos.x, animal.pos.z)) {
+              this.onBlocked?.();
+            } else {
+              this.bus.dispatch({ type: 'HURT_PLAYER', amount: def.attackDamage });
+              this.onPlayerHit?.();
+            }
           }
         }
         break;

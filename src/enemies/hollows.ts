@@ -129,6 +129,9 @@ export class HollowSystem implements System {
   onKill: (() => void) | null = null;
   /** Mobile firelight (the player's lit torch), or null. Set by main. */
   litTorch: { x: number; z: number } | null = null;
+  /** Shield check: given the attacker's position, is this hit blocked? Set by main. */
+  playerBlock: ((x: number, z: number) => boolean) | null = null;
+  onBlocked: (() => void) | null = null;
 
   private hollows = new Map<string, Hollow>();
   private nextId = 0;
@@ -368,8 +371,12 @@ export class HollowSystem implements System {
             const blocker = this.lineOfSightBlocker(h, px, pz);
             if (blocker === null) {
               h.attackTimer = ATTACK_COOLDOWN;
-              this.bus.dispatch({ type: 'HURT_PLAYER', amount: ATTACK_DAMAGE });
-              this.onPlayerHit?.();
+              if (this.playerBlock?.(h.pos.x, h.pos.z)) {
+                this.onBlocked?.();
+              } else {
+                this.bus.dispatch({ type: 'HURT_PLAYER', amount: ATTACK_DAMAGE });
+                this.onPlayerHit?.();
+              }
             } else if (blocker) {
               // A wall stands between it and you — it turns on the wall.
               h.targetStructureId = blocker;

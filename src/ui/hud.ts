@@ -231,6 +231,14 @@ export class Hud {
     document.getElementById('help-menu')!.classList.toggle('hidden');
   }
 
+  get helpOpen(): boolean {
+    return !document.getElementById('help-menu')!.classList.contains('hidden');
+  }
+
+  closeHelp(): void {
+    document.getElementById('help-menu')!.classList.add('hidden');
+  }
+
   private lastPickup: { itemId: string; count: number; el: HTMLElement; at: number } | null = null;
 
   /** "+2 Πέτρα" feed above the hotbar — rapid same-item gains merge into one line. */

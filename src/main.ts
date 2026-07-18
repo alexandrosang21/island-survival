@@ -35,6 +35,8 @@ import { Hud } from './ui/hud';
 import { Menus } from './ui/menus';
 import { loadSettings, type Settings } from './core/settings';
 import { STRINGS } from './ui/strings';
+import { hasItem } from './survival/crafting';
+import { BLOCK_ENERGY_COST } from './survival/items';
 import {
   AUTOSAVE_SLOT, clearActiveSlot, deleteSlot, loadActive, saveToSlot, setActiveSlot,
 } from './save/persistence';
@@ -177,6 +179,24 @@ async function main(): Promise<void> {
   interaction.onOpenChest = (chestId) => chestPanel.open(chestId);
   animals.onPlayerHit = () => hud.damageFlash();
   hollows.onPlayerHit = () => hud.damageFlash();
+  // Wooden shield: hold RIGHT mouse to raise. A hit from the front cone is
+  // absorbed at an energy cost instead of dealing damage.
+  const tryBlock = (ex: number, ez: number): boolean => {
+    if (!input.rightHeld || !input.pointerLocked) return false;
+    if (!hasItem(state, 'shield_wood') || state.survival.energy < BLOCK_ENERGY_COST) return false;
+    const dx = ex - state.player.pos[0];
+    const dz = ez - state.player.pos[2];
+    const dist = Math.hypot(dx, dz) || 1;
+    // Player forward is (-sin yaw, -cos yaw); only frontal (~150°) hits block.
+    const facing = (-Math.sin(state.player.yaw) * dx - Math.cos(state.player.yaw) * dz) / dist;
+    if (facing < 0.25) return false;
+    bus.dispatch({ type: 'MODIFY_STATS', energy: -BLOCK_ENERGY_COST });
+    return true;
+  };
+  animals.playerBlock = tryBlock;
+  hollows.playerBlock = tryBlock;
+  animals.onBlocked = () => hud.showToast(STRINGS.toasts.blocked);
+  hollows.onBlocked = () => hud.showToast(STRINGS.toasts.blocked);
   hollows.onFirstStalk = () => hud.showToast(STRINGS.toasts.stalked);
   hollows.onRaidStart = () => hud.showToast(STRINGS.toasts.raid);
   // Bush regrowth: re-show restored vegetation when the day rolls over.
@@ -342,7 +362,16 @@ async function main(): Promise<void> {
   // Pause is tied to pointer lock: Esc releases the lock → menu appears.
   // Exception: the Σακίδιο needs a free cursor while the game keeps running.
   input.onLockChange = (locked) => {
-    if (!locked && (backpack.isOpen || chestPanel.isOpen || menus.anyOpen)) return;
+    if (!locked) {
+      // Player feedback: Esc should CANCEL whatever is active — the pause
+      // menu only appears when nothing was open. (Esc always drops pointer
+      // lock at browser level; a click resumes, as with the Σακίδιο.)
+      const hadActivity = placement.isBusy || hud.helpOpen || questsPanel.isOpen;
+      if (placement.isBusy) placement.cancel();
+      hud.closeHelp();
+      questsPanel.close();
+      if (hadActivity || backpack.isOpen || chestPanel.isOpen || menus.anyOpen) return;
+    }
     loop.paused = !locked;
     hud.setPaused(!locked);
   };

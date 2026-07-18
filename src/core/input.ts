@@ -12,6 +12,8 @@ export class Input {
   /** Cursor position in client px — used by the Σακίδιο's hover raycast. */
   cursorX = 0;
   cursorY = 0;
+  /** True while the right mouse button is held — shield block. */
+  rightHeld = false;
   pointerLocked = false;
   onLockChange: ((locked: boolean) => void) | null = null;
 
@@ -21,15 +23,22 @@ export class Input {
       this.keys.add(e.code);
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.rightHeld = false;
+    });
 
     document.addEventListener('mousedown', (e) => {
       if (e.button === 0) {
         if (this.pointerLocked) this.clicked = true;
         else this.clickedUnlocked = true;
-      } else if (e.button === 2 && !this.pointerLocked) {
-        this.rightClickedUnlocked = true;
+      } else if (e.button === 2) {
+        this.rightHeld = true;
+        if (!this.pointerLocked) this.rightClickedUnlocked = true;
       }
+    });
+    document.addEventListener('mouseup', (e) => {
+      if (e.button === 2) this.rightHeld = false;
     });
     document.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('mousemove', (e) => {

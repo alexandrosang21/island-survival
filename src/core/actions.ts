@@ -8,7 +8,7 @@ import type { GameState, InventorySlot, PlacedObjectType } from './GameState';
 import { CONTAINER_SLOTS, INVENTORY_SLOTS, NIGHT_START } from './GameState';
 import { ITEM_DEFS, armorDamageFactor, type ItemId } from '../survival/items';
 import { RECIPES, canAfford, countItem } from '../survival/crafting';
-import { isWeapon } from '../survival/items';
+import { isEquippable } from '../survival/items';
 import { MAX_LEVEL, QUESTS, sprintDrainFactor, xpForNextLevel } from '../survival/quests';
 import { BUILD_DEFS, buildDefFor, STRUCTURE_HP, type BuildType } from '../building/pieces';
 import { BUSH_REGROW_DAYS } from './GameState';
@@ -48,6 +48,18 @@ const ENERGY_SPRINT_DRAIN = 100 / 170; // ~3 min of continuous sprinting
 const ENERGY_REGEN = 100 / 420;
 const STARVATION_DAMAGE = 1.3; // health/s per depleted stat
 const HEALTH_REGEN = 0.6; // health/s when well fed & hydrated
+
+/**
+ * Clear a stale equip when the last unit of the held item leaves the bag
+ * (dropped, stored in a chest...). Without this the viewmodel keeps showing
+ * — and weaponDamage() keeps using — an item the player no longer owns.
+ */
+function unequipIfGone(state: GameState): void {
+  const eq = state.player.equippedWeapon;
+  if (eq && !state.inventory.some((s) => s.itemId === eq && s.count > 0)) {
+    state.player.equippedWeapon = null;
+  }
+}
 
 function clamp01to100(v: number): number {
   return Math.min(100, Math.max(0, v));
@@ -143,6 +155,7 @@ export function applyAction(state: GameState, action: Action): void {
 
     case 'REMOVE_ITEM':
       removeFromSlots(state.inventory, action.itemId, action.count);
+      unequipIfGone(state);
       break;
 
     case 'STORE_ITEM': {
@@ -150,6 +163,7 @@ export function applyAction(state: GameState, action: Action): void {
       const moved = removeFromSlots(state.inventory, action.itemId, action.count);
       const leftover = addToSlots(container, action.itemId, moved, CONTAINER_SLOTS);
       if (leftover > 0) addToSlots(state.inventory, action.itemId, leftover, INVENTORY_SLOTS);
+      unequipIfGone(state);
       break;
     }
 
@@ -163,9 +177,10 @@ export function applyAction(state: GameState, action: Action): void {
     }
 
     case 'EQUIP':
-      // null unequips; otherwise it must be a weapon the player carries.
+      // null unequips; otherwise it must be an equippable the player carries
+      // (weapons + torch — the hotbar dispatches via the same isEquippable).
       if (action.itemId === null) state.player.equippedWeapon = null;
-      else if (isWeapon(action.itemId) && countItem(state, action.itemId) > 0) {
+      else if (isEquippable(action.itemId) && countItem(state, action.itemId) > 0) {
         state.player.equippedWeapon = action.itemId;
       }
       break;

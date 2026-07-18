@@ -58,6 +58,7 @@ export const STRINGS = {
     hide_helmet: 'Δερμάτινο κράνος',
     knife_stone: 'Πέτρινο μαχαίρι',
     torch: 'Δάδα',
+    shield_wood: 'Ξύλινη ασπίδα',
   } satisfies Record<ItemId, string>,
 
   animals: {
@@ -210,6 +211,7 @@ export const STRINGS = {
     stalked: 'Τα τζιτζίκια σώπασαν... Κάτι σε παρακολουθεί.',
     raid: 'Το σήμα δυνάμωσε. Έρχονται για τη βάση σου.',
     noArrows: 'Δεν έχεις βέλη.',
+    blocked: 'Απέκρουσες το χτύπημα!',
     repaired: 'Επισκευάστηκε.',
     holding: 'Κρατάς:',
     handsEmpty: 'Άδεια χέρια.',

@@ -197,6 +197,20 @@ export function buildItemUnit(itemId: ItemId): THREE.Group {
       g.add(inner);
       break;
     }
+    case 'shield_wood': {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 12), mat(0x7a5c39));
+      disc.position.y = 0.02;
+      g.add(disc);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.012, 6, 14), mat(0x4f3420));
+      rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.025;
+      g.add(rim);
+      const boss = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), mat(0x8b8578));
+      boss.position.y = 0.04;
+      boss.scale.y = 0.6;
+      g.add(boss);
+      break;
+    }
     case 'knife_stone': {
       const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.017, 0.16, 6), mat(0x7a5c39));
       handle.rotation.z = Math.PI / 2;
