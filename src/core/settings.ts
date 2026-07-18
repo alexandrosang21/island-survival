@@ -11,6 +11,8 @@ export interface Settings {
   shadows: boolean;
   /** Render resolution scale (0.75 = performance, 1 = normal). */
   pixelRatio: number;
+  /** Master audio volume (0–1). */
+  volume: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -18,6 +20,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fov: 72,
   shadows: true,
   pixelRatio: 1,
+  volume: 0.8,
 };
 
 const KEY = 'island-survival:settings';

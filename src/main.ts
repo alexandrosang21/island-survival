@@ -11,7 +11,7 @@ import { initPhysics, PhysicsDebugRenderer } from './core/physics';
 import { GameLoop } from './core/loop';
 import { Input } from './core/input';
 import { ActionBus } from './core/actions';
-import { createInitialState } from './core/GameState';
+import { createInitialState, isNight } from './core/GameState';
 import { DayNightCycle } from './core/daynight';
 import { Terrain } from './world/terrain';
 import { Water } from './world/water';
@@ -37,6 +37,7 @@ import { loadSettings, type Settings } from './core/settings';
 import { STRINGS } from './ui/strings';
 import { hasItem } from './survival/crafting';
 import { BLOCK_ENERGY_COST } from './survival/items';
+import { AudioSystem } from './core/audio';
 import {
   AUTOSAVE_SLOT, clearActiveSlot, deleteSlot, loadActive, saveToSlot, setActiveSlot,
 } from './save/persistence';
@@ -125,16 +126,21 @@ async function main(): Promise<void> {
   const physicsDebug = new PhysicsDebugRenderer(scene, physicsWorld);
   const backpack = new BackpackView(terrain, player, input, bus);
   const chestPanel = new ChestPanel(bus);
-  chestPanel.onClose = () => input.requestPointerLock();
+  chestPanel.onClose = () => {
+    input.requestPointerLock();
+    audio.play('chest_close');
+  };
 
   // ---- Game shell: settings + title/intro/death screens ----
   const settings = loadSettings();
+  const audio = new AudioSystem(settings.volume);
   const applySettings = (s: Settings) => {
     player.sensitivity = s.sensitivity;
     camera.fov = s.fov;
     camera.updateProjectionMatrix();
     dayNight.shadowsEnabled = s.shadows;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2) * s.pixelRatio);
+    audio.setVolume(s.volume);
   };
   const menus = new Menus(settings, applySettings);
   applySettings(settings);
@@ -144,12 +150,19 @@ async function main(): Promise<void> {
   const viewmodel = new Viewmodel(camera);
   const torch = new TorchSystem(camera, bus);
   const questsPanel = new QuestsPanel();
-  interaction.onSwing = () => viewmodel.swing();
+  interaction.onSwing = () => {
+    viewmodel.swing();
+    audio.play(state.player.equippedWeapon === 'bow_wood' ? 'bow_release' : 'swing', 0.6);
+  };
   animals.onKill = (kind) => {
     bus.dispatch({ type: 'RECORD_KILL', kind });
     hud.showToast(`${STRINGS.animals[kind]} — ${STRINGS.toasts.kill.toLowerCase()}`);
+    audio.play('animal_die', 0.7);
   };
-  hollows.onKill = () => bus.dispatch({ type: 'RECORD_KILL', kind: 'hollow' });
+  hollows.onKill = () => {
+    bus.dispatch({ type: 'RECORD_KILL', kind: 'hollow' });
+    audio.play('hollow_dissolve');
+  };
   // Quest completion & level-up toasts: compare progress after every action.
   let questCount = state.progress.completedQuests.length;
   let knownLevel = state.progress.level;
@@ -176,9 +189,53 @@ async function main(): Promise<void> {
   };
   interaction.onNotify = (msg) => hud.showToast(msg);
   interaction.onPlaceRequest = (kit) => placement.begin(kit);
-  interaction.onOpenChest = (chestId) => chestPanel.open(chestId);
+  interaction.onOpenChest = (chestId) => {
+    chestPanel.open(chestId);
+    audio.play('chest_open');
+  };
   animals.onPlayerHit = () => hud.damageFlash();
   hollows.onPlayerHit = () => hud.damageFlash();
+
+  // ---- Audio pass: action-driven one-shots (SOUNDS.md ids) ----
+  bus.subscribe((action, s) => {
+    switch (action.type) {
+      case 'ADD_ITEM': audio.play('pickup', 0.7); break;
+      case 'CRAFT': audio.play('craft_done'); break;
+      case 'BUILD': audio.play('build_place'); break;
+      case 'PLACE_OBJECT':
+        audio.play(action.objectType === 'campfire' ? 'fire_light' : 'build_place');
+        break;
+      case 'TOGGLE_DOOR':
+        audio.play(s.world.doorOpen[action.objectId] ? 'door_open' : 'door_close');
+        break;
+      case 'DEMOLISH': audio.play('demolish'); break;
+      case 'REPAIR_STRUCTURE': audio.play('repair'); break;
+      case 'DAMAGE_STRUCTURE':
+        audio.play(
+          s.world.placedObjects.some((o) => o.id === action.objectId)
+            ? 'structure_hit' : 'structure_break',
+        );
+        break;
+      case 'DAMAGE_WORLD_OBJECT':
+        audio.play(action.objectId.startsWith('tree') ? 'chop_wood' : 'hit_stone');
+        break;
+      case 'REMOVE_WORLD_OBJECT':
+        audio.play(
+          action.objectId.startsWith('tree') ? 'tree_fall'
+            : action.objectId.startsWith('bush') ? 'bush_rustle' : 'hit_stone',
+        );
+        break;
+      case 'HURT_PLAYER': audio.play('hurt'); break;
+      case 'RESPAWN': audio.play('death'); break;
+      case 'SLEEP': audio.play('morning'); break;
+      case 'MODIFY_STATS':
+        // Hotbar consumption feedback (heals/food/drink come through here).
+        if ((action.health ?? 0) > 10) audio.play('bandage_use');
+        else if ((action.hunger ?? 0) > 5) audio.play('eat');
+        else if ((action.thirst ?? 0) > 10) audio.play('drink');
+        break;
+    }
+  });
   // Wooden shield: hold RIGHT mouse to raise. A hit from the front cone is
   // absorbed at an energy cost instead of dealing damage.
   const tryBlock = (ex: number, ez: number): boolean => {
@@ -195,10 +252,22 @@ async function main(): Promise<void> {
   };
   animals.playerBlock = tryBlock;
   hollows.playerBlock = tryBlock;
-  animals.onBlocked = () => hud.showToast(STRINGS.toasts.blocked);
-  hollows.onBlocked = () => hud.showToast(STRINGS.toasts.blocked);
-  hollows.onFirstStalk = () => hud.showToast(STRINGS.toasts.stalked);
-  hollows.onRaidStart = () => hud.showToast(STRINGS.toasts.raid);
+  animals.onBlocked = () => {
+    hud.showToast(STRINGS.toasts.blocked);
+    audio.play('shield_block');
+  };
+  hollows.onBlocked = () => {
+    hud.showToast(STRINGS.toasts.blocked);
+    audio.play('shield_block');
+  };
+  hollows.onFirstStalk = () => {
+    hud.showToast(STRINGS.toasts.stalked);
+    audio.play('hollow_whisper', 0.9);
+  };
+  hollows.onRaidStart = () => {
+    hud.showToast(STRINGS.toasts.raid);
+    audio.play('raid_start');
+  };
   // Bush regrowth: re-show restored vegetation when the day rolls over.
   let lastDay = state.day;
   bus.subscribe(() => {
@@ -222,6 +291,8 @@ async function main(): Promise<void> {
   // ---- Saves (Phase 4, localStorage stage) ----
   let playedSeconds = 0;
   let autosaveTimer = 0;
+  let wasNight = false;
+  let stepTimer = 0;
   hud.onSaveSlot = (slot) => {
     const ok = saveToSlot(state, slot);
     hud.showToast(ok ? STRINGS.saves.saved : STRINGS.saves.saveFailed);
@@ -284,6 +355,26 @@ async function main(): Promise<void> {
       const nearFire =
         torch.lit ||
         structures.nearestDistance(state.player.pos[0], state.player.pos[2], ['campfire']) < 9;
+
+      // Ambience & fire loops (idempotent per frame) + footsteps + nightfall howl.
+      const night = isNight(state);
+      const inGame = !menus.cinematic && !loop.paused;
+      audio.setLoop('amb_waves', inGame, 0.5);
+      audio.setLoop('amb_day_cicadas', inGame && !night, 0.6);
+      audio.setLoop('amb_night', inGame && night, 0.7);
+      audio.setLoop('campfire_loop', inGame && nearFire && !torch.lit, 0.8);
+      audio.setLoop('torch_loop', inGame && torch.lit, 0.6);
+      if (inGame && night && !wasNight) audio.play('wolf_howl', 0.5);
+      wasNight = night;
+      const moving =
+        input.pointerLocked &&
+        (input.isDown('KeyW') || input.isDown('KeyA') || input.isDown('KeyS') || input.isDown('KeyD'));
+      stepTimer -= renderDt;
+      if (moving && stepTimer <= 0) {
+        audio.play('step_grass', 0.45);
+        stepTimer = player.isSprinting ? 0.3 : 0.45;
+      }
+      if (!moving) stepTimer = Math.max(stepTimer, 0.12);
       hud.update(
         renderDt, dayNight.clockText, state, interaction.target,
         interaction.canSleep, placement.hudInfo(), nearFire,
@@ -312,6 +403,7 @@ async function main(): Promise<void> {
       // Tab only toggles in-game or inside the Σακίδιο — not at the pause menu.
       if (input.consumeKey('Tab') && (input.pointerLocked || backpack.isOpen)) {
         backpack.toggle(camera);
+        audio.play(backpack.isOpen ? 'backpack_open' : 'backpack_close', 0.7);
       }
       if (backpack.isOpen && input.consumeKey('Escape')) backpack.close(true);
       if (chestPanel.isOpen && (input.consumeKey('Escape') || input.consumeKey('KeyE'))) {

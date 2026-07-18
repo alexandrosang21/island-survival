@@ -129,7 +129,7 @@ export const STRINGS = {
     resolution: 'Ανάλυση',
     resolutionLow: 'Χαμηλή (γρήγορη)',
     resolutionNormal: 'Κανονική',
-    soundSoon: 'Ήχος: έρχεται με το audio pass',
+    volume: 'Ένταση ήχου',
     close: 'Κλείσιμο',
   },
 

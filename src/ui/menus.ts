@@ -66,7 +66,10 @@ export class Menus {
               <option value="1" ${settings.pixelRatio === 1 ? 'selected' : ''}>${STRINGS.menu.resolutionNormal}</option>
             </select>
           </label>
-          <p class="menu-hint">${STRINGS.menu.soundSoon}</p>
+          <label>${STRINGS.menu.volume}
+            <input id="set-vol" type="range" min="0" max="1" step="0.05" value="${settings.volume}">
+            <span id="set-vol-v"></span>
+          </label>
         </div>
         <div class="menu-buttons"><button id="settings-close">${STRINGS.menu.close}</button></div>
       </div>`);
@@ -132,10 +135,13 @@ export class Menus {
     const fovV = this.settingsEl.querySelector('#set-fov-v') as HTMLElement;
     const shadows = this.settingsEl.querySelector('#set-shadows') as HTMLInputElement;
     const res = this.settingsEl.querySelector('#set-res') as HTMLSelectElement;
+    const vol = this.settingsEl.querySelector('#set-vol') as HTMLInputElement;
+    const volV = this.settingsEl.querySelector('#set-vol-v') as HTMLElement;
 
     const refresh = () => {
       sensV.textContent = `${Math.round(this.settings.sensitivity * 100)}%`;
       fovV.textContent = `${this.settings.fov}°`;
+      volV.textContent = `${Math.round(this.settings.volume * 100)}%`;
     };
     const commit = () => {
       saveSettings(this.settings);
@@ -152,6 +158,10 @@ export class Menus {
     });
     shadows.addEventListener('change', () => {
       this.settings.shadows = shadows.checked;
+      commit();
+    });
+    vol.addEventListener('input', () => {
+      this.settings.volume = Number(vol.value);
       commit();
     });
     res.addEventListener('change', () => {
