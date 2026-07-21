@@ -25,6 +25,16 @@ export type SoundId =
   | 'hollow_whisper' | 'hollow_dissolve' | 'raid_start';
 
 const AUDIO_BASE = '/assets/audio';
+/**
+ * Ambience loops are the one place a synthetic placeholder hurts more than it
+ * helps: they play CONSTANTLY, so any artificial hiss/buzz becomes the sound of
+ * the game. These ids stay SILENT until a real recording exists in
+ * `public/assets/audio/` — then they fade in automatically. One-shots keep
+ * their placeholders (short, informative, and never repeat for minutes).
+ */
+const FILE_ONLY_LOOPS = new Set<SoundId>(['amb_waves', 'amb_day_cicadas', 'amb_night']);
+/** Seconds to fade a loop in/out — abrupt starts/stops read as bugs. */
+const LOOP_FADE = 1.5;
 /** Minimum ms between two plays of the SAME id (burst loot → one pickup). */
 const REPLAY_GUARD_MS = 90;
 
@@ -70,36 +80,47 @@ export class AudioSystem {
   setLoop(id: SoundId, on: boolean, volume = 1): void {
     const running = this.loops.get(id);
     if (!on) {
-      if (running) {
-        running.src.stop();
-        this.loops.delete(id);
-      }
+      if (running) this.stopLoop(id, running);
       return;
     }
     if (running) {
-      running.gain.gain.value = volume;
+      // Ramp rather than jump: volume changes mid-loop (fire distance) glide.
+      running.gain.gain.cancelScheduledValues(this.ctx.currentTime);
+      running.gain.gain.linearRampToValueAtTime(volume, this.ctx.currentTime + 0.25);
       return;
     }
-    const buf = this.bufferFor(id);
-    if (!buf) return;
+    const buf = this.bufferFor(id, FILE_ONLY_LOOPS.has(id));
+    if (!buf) return; // ambience with no recording yet — stay silent
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
     const gain = this.ctx.createGain();
-    gain.gain.value = volume;
+    gain.gain.setValueAtTime(0, this.ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(volume, this.ctx.currentTime + LOOP_FADE);
     src.connect(gain).connect(this.master);
     src.start();
     this.loops.set(id, { src, gain, id });
   }
 
+  /** Fade a loop out and free it; the map entry goes immediately. */
+  private stopLoop(id: SoundId, running: { src: AudioBufferSourceNode; gain: GainNode }): void {
+    const t = this.ctx.currentTime;
+    running.gain.gain.cancelScheduledValues(t);
+    running.gain.gain.setValueAtTime(running.gain.gain.value, t);
+    running.gain.gain.linearRampToValueAtTime(0, t + LOOP_FADE);
+    running.src.stop(t + LOOP_FADE + 0.05);
+    this.loops.delete(id);
+  }
+
   // ---------- buffer resolution: file → synth fallback ----------
 
-  private bufferFor(id: SoundId): AudioBuffer | null {
+  private bufferFor(id: SoundId, fileOnly = false): AudioBuffer | null {
     const state = this.files.get(id);
     if (Array.isArray(state) && state.length > 0) {
       return state[Math.floor(Math.random() * state.length)];
     }
     if (state === undefined) this.tryLoadFiles(id); // kick off once, play synth now
+    if (fileOnly) return null;
     let synth = this.synths.get(id);
     if (!synth) {
       synth = this.synthesize(id);
@@ -129,8 +150,7 @@ export class AudioSystem {
     const running = this.loops.get(id);
     if (found.length > 0 && running) {
       const volume = running.gain.gain.value;
-      running.src.stop();
-      this.loops.delete(id);
+      this.stopLoop(id, running); // crossfades: old fades out while the file fades in
       this.setLoop(id, true, volume);
     }
   }
