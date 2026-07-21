@@ -8,13 +8,16 @@ You wash up on an island. Gather and craft, build a shelter, hunt wildlife, and 
 
 ## Features
 
-- **Survival loop.** Hunger, thirst and energy stats, resource harvesting, backpack inventory with crafting, campfires, cooking, and sleeping through the night.
-- **Building.** Foundations, walls and roofs with snap placement, working doors, storage chests with their own inventory, bed respawn points, and demolition.
-- **Wildlife and combat.** Huntable animals, wolf packs, and a craftable bow with arrows.
-- **The Hollow Ones.** Nocturnal enemies that stalk you in the dark but fear your campfire.
+- **Survival loop.** Hunger, thirst and energy stats, resource harvesting, campfires, cooking, boiling water, and sleeping through the night.
+- **The Σακίδιο.** Inventory and crafting are one diegetic screen: your pack unrolls like a cloth with items as 3D objects on it, and you craft by dragging them into the circle. Rendered as a depth-cleared overlay, so nothing in the world can ever poke through it.
+- **Building, in storeys.** Foundations, walls, doors, windows and roofs with snap placement, plus floors and stairs for a second floor. Storage chests with their own inventory, bed respawn points, repair and demolition. `B` opens a notebook listing every build piece and every crafting recipe.
+- **Wildlife and combat.** Huntable animals, wolf packs, a craftable bow, a stone knife that doubles hide from skinning, hide armor, bandages, and a wooden shield you raise with right-click to block.
+- **The Hollow Ones.** Nocturnal enemies that stalk you in the dark but fear fire — a lit torch carries that safety with you.
+- **Quests and XP.** Goal tracking with levels that grant damage and stamina perks.
 - **Raid nights.** Every fifth night enemies assault your base. Each structure type has its own HP, and you repair damage to keep the walls standing.
 - **Honest simulation.** Enemies can't hit you through walls (line of sight checks), and harvested bushes regrow over time.
 - **Saves.** Auto-save every 2 minutes to localStorage across 3 slots. Cloud saves are planned.
+- **Audio.** Every sound is keyed to an id in SOUNDS.md and synthesized procedurally for now; dropping `public/assets/audio/<id>.ogg` into place swaps in the real recording with no code change. Ambience loops are the exception — they stay silent until recorded rather than hum synthetically forever.
 
 ## Controls
 
@@ -23,11 +26,15 @@ You wash up on an island. Gather and craft, build a shelter, hunt wildlife, and 
 | WASD / Mouse | Move / look |
 | Shift / Space | Sprint / jump |
 | E / Click | Gather, hit, interact |
+| Right-click | Raise shield (block) |
 | Tab | Backpack (inventory and crafting) |
-| B | Build mode |
+| B | Build notebook (pieces and recipes) |
+| R | Rotate ghost / sleep by a fire |
+| Q | Cancel placement |
 | X | Demolish |
-| 1-8 | Use hotbar item |
-| Esc | Pause |
+| H / J | Help / quests and XP |
+| 1-8 | Use, place or equip hotbar item |
+| Esc | Cancel what's open — pause only when nothing is |
 | F3 | Physics debug view |
 
 ## Running locally

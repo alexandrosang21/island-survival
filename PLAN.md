@@ -19,7 +19,7 @@
 - [x] **Νερό**: θάλασσα γύρω από το νησί (animated plane) + 1 λίμνη στο εσωτερικό — `src/world/water.ts` (ποτάμι: αργότερα αν χρειαστεί)
 - [x] **Βλάστηση**: ~1100 δέντρα (πεύκα/ελιές) + 320 πέτρες + 380 θάμνοι με InstancedMesh, seed-based, κάθε instance με σταθερό ID (`tree_0412`) + collider — `src/world/vegetation.ts`
 - [x] **Day/night cycle**: 20 λεπτά = 1 μέρα. Ήλιος/φεγγάρι, χρώματα ουρανού/fog, αστέρια τη νύχτα, ρολόι στο HUD — `src/core/daynight.ts`
-- [x] **Ατμόσφαιρα**: fog ✅ + **audio pass ✅** — `src/core/audio.ts`: WebAudio με ΠΡΟΣΩΡΙΝΟΥΣ procedural ήχους ανά id του SOUNDS.md (κύματα/τζιτζίκια/γρύλοι loops, βήματα, κόψιμο, craft, χτίσιμο, πόρτες, μάχη, ασπίδα, Κούφιοι, raid sting, ουρλιαχτό λύκου στη νύχτωση, φωτιά/δάδα crackle). Αρχείο `public/assets/audio/<id>.ogg` (+`_1..3` variants) αντικαθιστά ΑΥΤΟΜΑΤΑ το συνθετικό — έτοιμο για τις custom ηχογραφήσεις. Ένταση ήχου στις Ρυθμίσεις (persisted)
+- [x] **Ατμόσφαιρα**: fog ✅ + **audio pass ✅** — `src/core/audio.ts`: WebAudio με ΠΡΟΣΩΡΙΝΟΥΣ procedural ήχους ανά id του SOUNDS.md (κύματα/τζιτζίκια/γρύλοι loops, βήματα, κόψιμο, craft, χτίσιμο, πόρτες, μάχη, ασπίδα, Κούφιοι, raid sting, ουρλιαχτό λύκου στη νύχτωση, φωτιά/δάδα crackle). Αρχείο `public/assets/audio/<id>.ogg` (+`_1..3` variants) αντικαθιστά ΑΥΤΟΜΑΤΑ το συνθετικό — έτοιμο για τις custom ηχογραφήσεις (hot-swap ακόμα και σε loop που ήδη παίζει). Ένταση ήχου στις Ρυθμίσεις (persisted). **Ambience = file-only**: κύματα/τζιτζίκια/γρύλοι μένουν σιωπηλά μέχρι τις πραγματικές ηχογραφήσεις — το συνθετικό ακουγόταν σαν μόνιμο βουητό. Όλα τα loops: fade in/out 1.5s
 - [x] Pause menu (Esc/pointer lock) + FPS counter & renderer backend (dev) — `src/ui/hud.ts`
 
 ## Φάση 2 — Survival loop
