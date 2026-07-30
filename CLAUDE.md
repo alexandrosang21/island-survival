@@ -31,7 +31,10 @@ public/assets/{models,textures,audio}
 - Ένα κεντρικό `GameState` object — ό,τι πρέπει να σωθεί ζει εκεί (serializable, χωρίς Three.js objects μέσα). Τα Three.js objects αναδημιουργούνται από το state.
 - World objects (δέντρα, πέτρες, κτίσματα) έχουν σταθερά string IDs ώστε το save να ξέρει "το δέντρο tree_0412 κόπηκε".
 - Performance πρώτα: InstancedMesh για δέντρα/πέτρες/γρασίδι, frustum culling, LOD, όριο draw calls. Στόχος 60fps σε μέτριο laptop.
-- Ελληνικά στα UI strings (με αρχείο `src/ui/strings.ts` για μελλοντικό i18n), αγγλικά σε κώδικα/comments.
+- **i18n: αγγλικά πρώτα.** Κανένα user-facing string δεν γράφεται inline στον κώδικα — όλα ζουν στα locale αρχεία `src/i18n/<lang>.json`. Το `en.json` είναι η πηγή αλήθειας· κάθε άλλη γλώσσα είναι μερικό overlay που κάνει deep-merge πάνω του (ό,τι λείπει πέφτει πίσω στα αγγλικά) και φορτώνεται lazily ως ξεχωριστό chunk. Τα ελληνικά (`el.json`) κρατιούνται σε πλήρη παρότητα. Οδηγός: `TRANSLATING.md`, έλεγχος κάλυψης: `pnpm i18n:check`.
+- Στα call sites χρησιμοποίησε **πάντα** direct property access (`STRINGS.prompts.tree`), ποτέ helper τύπου `t('prompts.tree')`: το HUD διαβάζει το `STRINGS` ~16 φορές ανά frame, οπότε path-walking lookup θα σκότωνε το inline cache χωρίς κανένα όφελος. Το merge γίνεται μία φορά, στο locale load.
+- UI που ψήνει strings στο DOM κατά την κατασκευή (Hud, Menus) πρέπει να γράφεται με `template()` + `bind()` και να δηλώνεται στο `onLocaleChange` ώστε η αλλαγή γλώσσας να τα ξαναχτίζει χωρίς reload.
+- Αγγλικά σε κώδικα/comments (ελληνικοί όροι του παιχνιδιού όπως «Σακίδιο»/«Κούφιοι» επιτρέπονται σε comments).
 
 ## Πώς δουλεύουμε
 - Ακολούθα το **PLAN.md** φάση-φάση. Μην προχωράς σε επόμενη φάση χωρίς να δουλεύει η προηγούμενη.

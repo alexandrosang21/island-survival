@@ -14,32 +14,43 @@ export type CounterId =
   | 'kill_any' | 'kill_wolf' | 'kill_hollow'
   | 'day';
 
+/**
+ * Stable save-facing quest ids. Titles and descriptions are display data and
+ * live in the locale files (`i18n/en.json` → `quests.defs`), keyed by these
+ * ids — the completeness guard in `i18n/index.ts` fails the build if one is
+ * added here without a name.
+ */
+export type QuestId =
+  | 'lumber1' | 'lumber2' | 'lumber3'
+  | 'miner1' | 'gather1' | 'collect1'
+  | 'builder1' | 'crafter1' | 'cook1' | 'fire1'
+  | 'hunter1' | 'wolf1' | 'hollow1'
+  | 'survive1' | 'survive2' | 'survive3';
+
 export interface QuestDef {
-  id: string;
-  title: string;
-  desc: string;
+  id: QuestId;
   counter: CounterId;
   target: number;
   xp: number;
 }
 
 export const QUESTS: QuestDef[] = [
-  { id: 'lumber1', title: 'Ξυλοκόπος', desc: 'Κόψε 10 δέντρα', counter: 'tree', target: 10, xp: 50 },
-  { id: 'lumber2', title: 'Ξυλοκόπος ΙΙ', desc: 'Κόψε 50 δέντρα', counter: 'tree', target: 50, xp: 150 },
-  { id: 'lumber3', title: 'Ξυλοκόπος ΙΙΙ', desc: 'Κόψε 100 δέντρα', counter: 'tree', target: 100, xp: 300 },
-  { id: 'miner1', title: 'Λατόμος', desc: 'Σπάσε 25 πέτρες', counter: 'rock', target: 25, xp: 80 },
-  { id: 'gather1', title: 'Τροφοσυλλέκτης', desc: 'Μάζεψε 30 θάμνους', counter: 'bush', target: 30, xp: 80 },
-  { id: 'collect1', title: 'Συλλέκτης', desc: 'Μάζεψε 200 αντικείμενα', counter: 'items', target: 200, xp: 100 },
-  { id: 'builder1', title: 'Οικοδόμος', desc: 'Χτίσε 10 κομμάτια', counter: 'build', target: 10, xp: 80 },
-  { id: 'crafter1', title: 'Τεχνίτης', desc: 'Φτιάξε 10 αντικείμενα στο Σακίδιο', counter: 'craft', target: 10, xp: 60 },
-  { id: 'cook1', title: 'Μάγειρας', desc: 'Ψήσε 5 κρέατα', counter: 'cook', target: 5, xp: 50 },
-  { id: 'fire1', title: 'Φύλακας της φωτιάς', desc: 'Άναψε 3 φωτιές', counter: 'campfire', target: 3, xp: 40 },
-  { id: 'hunter1', title: 'Κυνηγός', desc: 'Σκότωσε 5 ζώα', counter: 'kill_any', target: 5, xp: 60 },
-  { id: 'wolf1', title: 'Λυκοκτόνος', desc: 'Σκότωσε 3 λύκους', counter: 'kill_wolf', target: 3, xp: 80 },
-  { id: 'hollow1', title: 'Το πρώτο φως', desc: 'Ρίξε έναν Κούφιο', counter: 'kill_hollow', target: 1, xp: 100 },
-  { id: 'survive1', title: 'Επιζών', desc: 'Φτάσε στη Μέρα 3', counter: 'day', target: 3, xp: 60 },
-  { id: 'survive2', title: 'Βετεράνος', desc: 'Φτάσε στη Μέρα 7', counter: 'day', target: 7, xp: 150 },
-  { id: 'survive3', title: 'Ντόπιος', desc: 'Φτάσε στη Μέρα 15', counter: 'day', target: 15, xp: 300 },
+  { id: 'lumber1', counter: 'tree', target: 10, xp: 50 },
+  { id: 'lumber2', counter: 'tree', target: 50, xp: 150 },
+  { id: 'lumber3', counter: 'tree', target: 100, xp: 300 },
+  { id: 'miner1', counter: 'rock', target: 25, xp: 80 },
+  { id: 'gather1', counter: 'bush', target: 30, xp: 80 },
+  { id: 'collect1', counter: 'items', target: 200, xp: 100 },
+  { id: 'builder1', counter: 'build', target: 10, xp: 80 },
+  { id: 'crafter1', counter: 'craft', target: 10, xp: 60 },
+  { id: 'cook1', counter: 'cook', target: 5, xp: 50 },
+  { id: 'fire1', counter: 'campfire', target: 3, xp: 40 },
+  { id: 'hunter1', counter: 'kill_any', target: 5, xp: 60 },
+  { id: 'wolf1', counter: 'kill_wolf', target: 3, xp: 80 },
+  { id: 'hollow1', counter: 'kill_hollow', target: 1, xp: 100 },
+  { id: 'survive1', counter: 'day', target: 3, xp: 60 },
+  { id: 'survive2', counter: 'day', target: 7, xp: 150 },
+  { id: 'survive3', counter: 'day', target: 15, xp: 300 },
 ];
 
 export const MAX_LEVEL = 10;

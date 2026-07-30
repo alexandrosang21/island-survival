@@ -24,7 +24,7 @@ import type { PlayerController } from '../player/controller';
 import type { ItemId } from '../survival/items';
 import { matchRecipe, findHint, type Recipe } from '../survival/crafting';
 import { buildItemUnit, pilePlacement } from './itemMeshes';
-import { STRINGS } from './strings';
+import { STRINGS } from '../i18n';
 import { disposeObject3D } from '../core/three-utils';
 
 interface Tween {

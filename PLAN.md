@@ -82,6 +82,7 @@
 - [x] **First-person viewmodel (v1)** — `src/player/viewmodel.ts`: βλέπεις το equipped όπλο/εργαλείο στο χέρι (κάτω-δεξιά), με walk bob και swing animation σε κάθε χτύπημα/βολή. Full arms/poses: Φάση 7
 
 ## Φάση 7 — Polish (backlog)
+- [x] **Localization (αγγλικά πρώτα, ανοιχτό σε μεταφράσεις)** — `src/i18n/`: το `en.json` έγινε η πηγή αλήθειας και το fallback· τα ελληνικά (`el.json`) είναι πλήρης μετάφραση (196/196) και φορτώνονται lazily ως ξεχωριστό chunk (11 kB) — ο αγγλόφωνος παίκτης δεν τα κατεβάζει ποτέ. Κάθε νέα γλώσσα = ΕΝΑ json + 2 γραμμές registry (`TRANSLATING.md`), και επιτρέπεται να είναι μερική (deep-merge πάνω στα αγγλικά ανά key). Αλλαγή γλώσσας από τις Ρυθμίσεις είναι **άμεση, χωρίς reload** (Hud/Menus ξαναχτίζονται μέσω `onLocaleChange`), persisted, με auto-detect από τον browser στο πρώτο boot. Τα quest titles/descs βγήκαν από το `quests.ts` (data-only πλέον, με `QuestId`) και μπήκαν στα locales. Compile-time guards: λείπει όνομα για item/animal/build piece/quest στο `en.json` → σπάει το build· `pnpm i18n:check` δείχνει κάλυψη ανά γλώσσα
 - [ ] Full equip system: ορατό όπλο/εργαλείο στο χέρι + animations (v1 υπάρχει ήδη: 24-slot σακίδιο, hotbar μόνο με χρησιμοποιήσιμα — φαγώσιμα/όπλα/τοποθετήσιμα — και toggle-equip όπλου από το πλήκτρο του με highlight· ο EQUIP περνά από τον reducer)
 - [ ] Καιρός (βροχή → πέφτει θερμοκρασία), εποχές
 - [ ] Ψάρεμα, καλλιέργειες
@@ -90,6 +91,7 @@
   - [x] (1) **merge τα κουτιά κάθε δομικού piece σε 1-2 meshes με κοινά materials** — `pieces.ts mergeByColor()`: τοίχος 10→2 meshes, θεμέλιο 11→2, σκάλα 16→2· τα materials είναι module-level shared ανά χρώμα (batching). Ήταν η αιτία του build-lag. `PIECE_SHARED_MATERIALS` για να μη γίνονται dispose.
   - [x] **Resource lifecycle**: `core/three-utils.ts disposeObject3D()` σε ΟΛΑ τα removal paths (δομές demolish/raid, ζώα/Κούφιοι despawn, βέλη, viewmodel swap, Σακίδιο rebuild) — έκλεισε τα GPU leaks (πριν: κανένα `.dispose()` πουθενά). Βέλη = shared geo/mat.
   - [x] **Per-frame scans**: `structures.byType` bucket → `nearestDistance` (nearFire/canSleep) σκανάρει μόνο φωτιές/κρεβάτια, όχι όλες τις δομές· HUD element-ref caching (compass/hotbar querySelector μία φορά). Autosave `saveToSlot` σε try/catch (δεν παγώνει το render loop σε quota error).
+  - [x] **HUD per-frame DOM (i18n pass)**: το `update()` έκανε ακόμα ~11 `getElementById` ανά frame (chips ×7, `level-num`, `xp-mini-fill`, `damage-vignette`, `build-menu`) παρά το σχόλιο ότι τα refs είναι cached — τώρα μπαίνουν όλα στο `bind()`. Επίσης το `#prompt` γράφεται μόνο όταν αλλάζει το κείμενο (dirty-check): το string εξακολουθεί να χτίζεται κάθε frame, αλλά κόβεται το DOM write + layout invalidation ενώ κοιτάς το ίδιο δέντρο.
   - [ ] (2) merge σώματα ζώων/Κούφιων σε 1 geometry το καθένα (κινούνται ολόσωμα — δωρεάν), (3) LOD βλάστησης, (4) στα GLB imports να διατηρηθεί το instancing (InstancedMesh), texture atlases, chunked terrain. Επόμενο: InstancedMesh ανά piece-type αν το dev HUD δείξει >500 calls σε μεγάλη βάση.
 
 ## Φάση 8 — Multiplayer Co-op (μελλοντικό, αλλά προετοιμασμένο)

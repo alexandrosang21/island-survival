@@ -4,7 +4,7 @@
  */
 import type { GameState } from '../core/GameState';
 import { meleeBonus, QUESTS, sprintDrainFactor, xpForNextLevel, MAX_LEVEL } from '../survival/quests';
-import { STRINGS } from './strings';
+import { STRINGS } from '../i18n';
 
 export class QuestsPanel {
   private el: HTMLElement;
@@ -55,10 +55,11 @@ export class QuestsPanel {
         ${active
           .map((q) => {
             const cur = Math.min(q.target, p.counters[q.counter] ?? 0);
+            const def = STRINGS.quests.defs[q.id];
             return `
             <div class="quest-row">
-              <span class="q-name">${q.title}</span>
-              <span class="q-desc">${q.desc}</span>
+              <span class="q-name">${def.title}</span>
+              <span class="q-desc">${def.desc}</span>
               <span class="q-progress">${cur}/${q.target}</span>
               <span class="q-xp">+${q.xp} XP</span>
             </div>`;
@@ -67,7 +68,10 @@ export class QuestsPanel {
       </div>
       ${done.length ? `<h3>${STRINGS.quests.completed}</h3>
       <div class="quest-rows done">
-        ${done.map((q) => `<div class="quest-row"><span class="q-name">✓ ${q.title}</span><span class="q-desc">${q.desc}</span><span></span><span class="q-xp">+${q.xp} XP</span></div>`).join('')}
+        ${done.map((q) => {
+          const def = STRINGS.quests.defs[q.id];
+          return `<div class="quest-row"><span class="q-name">✓ ${def.title}</span><span class="q-desc">${def.desc}</span><span></span><span class="q-xp">+${q.xp} XP</span></div>`;
+        }).join('')}
       </div>` : ''}
       <div class="menu-hint">${STRINGS.quests.closeHint}</div>`;
   }

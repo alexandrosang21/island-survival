@@ -3,25 +3,58 @@
  * intro text on a fresh game, settings panel (persisted device settings),
  * and the death screen. The pause menu stays in hud.ts — these are the
  * screens that frame it into an actual game.
+ *
+ * Like the HUD, every overlay is built from a template so a language change
+ * can rebuild it in place; `applyLocale` restores which screens were open.
  */
 import { saveSettings, type Settings } from '../core/settings';
-import { STRINGS } from './strings';
+import {
+  LOCALES, STRINGS, onLocaleChange, resolveLocale, setLocale, type LocaleId, type LocalePreference,
+} from '../i18n';
 
 export class Menus {
   onPlay: (() => void) | null = null;
   onNewGame: (() => void) | null = null;
 
-  private titleEl: HTMLElement;
-  private introEl: HTMLElement;
-  private deathEl: HTMLElement;
-  private settingsEl: HTMLElement;
+  private titleEl!: HTMLElement;
+  private introEl!: HTMLElement;
+  private deathEl!: HTMLElement;
+  private settingsEl!: HTMLElement;
   private introDone: (() => void) | null = null;
   private deathRespawn: (() => void) | null = null;
+  /** Retained so a locale rebuild can restore these screens verbatim. */
+  private hasSave = false;
+  private deathDay = 0;
 
   constructor(
     private settings: Settings,
     private applySettings: (s: Settings) => void,
   ) {
+    this.build();
+    onLocaleChange(() => this.applyLocale());
+  }
+
+  private applyLocale(): void {
+    const open = {
+      title: !this.titleEl.classList.contains('hidden'),
+      intro: !this.introEl.classList.contains('hidden'),
+      death: !this.deathEl.classList.contains('hidden'),
+      settings: !this.settingsEl.classList.contains('hidden'),
+    };
+    for (const el of [this.titleEl, this.introEl, this.deathEl, this.settingsEl]) el.remove();
+    this.build();
+    if (open.title) this.showTitle(this.hasSave);
+    if (open.intro) this.introEl.classList.remove('hidden');
+    if (open.death) {
+      this.deathEl.querySelector('#death-day')!.textContent =
+        `${STRINGS.menu.deathSurvived} ${this.deathDay}`;
+      this.deathEl.classList.remove('hidden');
+    }
+    if (open.settings) this.settingsEl.classList.remove('hidden');
+  }
+
+  private build(): void {
+    const settings = this.settings;
     this.titleEl = this.mount(`
       <div id="title-screen" class="menu-overlay hidden">
         <h1 class="game-title">ISLAND SURVIVAL</h1>
@@ -49,6 +82,17 @@ export class Menus {
       <div id="settings-panel" class="menu-overlay hidden">
         <h2>${STRINGS.menu.settings}</h2>
         <div class="settings-rows">
+          <label>${STRINGS.menu.language}
+            <select id="set-lang">
+              <option value="auto" ${settings.language === 'auto' ? 'selected' : ''}>${STRINGS.menu.languageAuto}</option>
+              ${Object.entries(LOCALES)
+                .map(
+                  ([id, meta]) =>
+                    `<option value="${id}" ${settings.language === id ? 'selected' : ''}>${meta.name}</option>`,
+                )
+                .join('')}
+            </select>
+          </label>
           <label>${STRINGS.menu.sensitivity}
             <input id="set-sens" type="range" min="0.5" max="2" step="0.05" value="${settings.sensitivity}">
             <span id="set-sens-v"></span>
@@ -103,6 +147,7 @@ export class Menus {
   }
 
   showTitle(hasSave: boolean): void {
+    this.hasSave = hasSave;
     (this.titleEl.querySelector('#title-continue') as HTMLElement).style.display = hasSave
       ? ''
       : 'none';
@@ -119,6 +164,7 @@ export class Menus {
   }
 
   showDeath(day: number, onRespawn: () => void): void {
+    this.deathDay = day;
     this.deathRespawn = onRespawn;
     this.deathEl.querySelector('#death-day')!.textContent = `${STRINGS.menu.deathSurvived} ${day}`;
     this.deathEl.classList.remove('hidden');
@@ -129,6 +175,7 @@ export class Menus {
   }
 
   private bindSettingInputs(): void {
+    const lang = this.settingsEl.querySelector('#set-lang') as HTMLSelectElement;
     const sens = this.settingsEl.querySelector('#set-sens') as HTMLInputElement;
     const sensV = this.settingsEl.querySelector('#set-sens-v') as HTMLElement;
     const fov = this.settingsEl.querySelector('#set-fov') as HTMLInputElement;
@@ -148,6 +195,13 @@ export class Menus {
       this.applySettings(this.settings);
       refresh();
     };
+    // Language is the one setting that rebuilds these panels; setLocale always
+    // yields first, so this handler is long gone by the time that happens.
+    lang.addEventListener('change', () => {
+      this.settings.language = lang.value as LocalePreference;
+      saveSettings(this.settings);
+      void setLocale(resolveLocale(this.settings.language) as LocaleId);
+    });
     sens.addEventListener('input', () => {
       this.settings.sensitivity = Number(sens.value);
       commit();

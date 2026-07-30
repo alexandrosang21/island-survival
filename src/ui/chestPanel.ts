@@ -6,7 +6,7 @@
  */
 import type { ActionBus } from '../core/actions';
 import { CONTAINER_SLOTS, INVENTORY_SLOTS, type InventorySlot } from '../core/GameState';
-import { STRINGS } from './strings';
+import { STRINGS } from '../i18n';
 
 export class ChestPanel {
   isOpen = false;

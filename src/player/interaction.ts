@@ -22,7 +22,7 @@ import {
 import { countItem, getHotbarStacks, hasItem } from '../survival/crafting';
 import { meleeBonus } from '../survival/quests';
 import type { ArrowSystem } from './archery';
-import { STRINGS } from '../ui/strings';
+import { STRINGS } from '../i18n';
 
 const REACH = 3.6;
 const HIT_COOLDOWN = 0.45;

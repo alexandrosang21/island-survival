@@ -2,6 +2,12 @@
  * HUD overlay: crosshair, stats bars, 8-slot hotbar, interaction prompt,
  * in-game clock, dev stats (FPS/backend), and the pause menu shown whenever
  * pointer lock is released.
+ *
+ * The whole overlay is built from `template()` so a language change can
+ * rebuild it in place (`applyLocale`) — the notebook, help and pause screens
+ * bake their strings into markup once rather than re-rendering per frame.
+ * Everything the per-frame `update()` touches is cached in `bind()`: the HUD
+ * runs at display rate, so it must never walk the DOM to find an element.
  */
 import type { GameState } from '../core/GameState';
 import { HOTBAR_SLOTS, isNight } from '../core/GameState';
@@ -13,9 +19,11 @@ import { BUILD_DEFS, buildDefFor } from '../building/pieces';
 import { canAfford, countItem, RECIPES } from '../survival/crafting';
 import { ITEM_DEFS, armorDamageFactor } from '../survival/items';
 import { AUTOSAVE_SLOT, listSaves } from '../save/persistence';
-import { STRINGS } from './strings';
+import { STRINGS, localeTag, onLocaleChange } from '../i18n';
 
 const STAT_KEYS = ['health', 'hunger', 'thirst', 'energy'] as const;
+const CHIP_KEYS = ['regen', 'hungry', 'thirsty', 'tired', 'night', 'fire', 'armor'] as const;
+type ChipKey = (typeof CHIP_KEYS)[number];
 
 export class Hud {
   onResume: (() => void) | null = null;
@@ -28,17 +36,30 @@ export class Hud {
   onDeleteSlot: ((slot: number) => void) | null = null;
   onNewGame: (() => void) | null = null;
 
-  private devStats: HTMLElement;
-  private clock: HTMLElement;
-  private pauseMenu: HTMLElement;
-  private prompt: HTMLElement;
-  private toast: HTMLElement;
+  private hudEl: HTMLElement;
+  // Cached in bind() so the per-frame HUD update never re-walks the DOM.
+  private devStats!: HTMLElement;
+  private clock!: HTMLElement;
+  private pauseMenu!: HTMLElement;
+  private buildMenu!: HTMLElement;
+  private helpMenu!: HTMLElement;
+  private prompt!: HTMLElement;
+  private toast!: HTMLElement;
+  private saveRows!: HTMLElement;
+  private pickupFeed!: HTMLElement;
+  private damageVignette!: HTMLElement;
+  private sleepFadeEl!: HTMLElement;
+  private levelNum!: HTMLElement;
+  private xpFill!: HTMLElement;
   private statFills = new Map<string, HTMLElement>();
+  private chips = new Map<ChipKey, HTMLElement>();
   private hotbarSlots: HTMLElement[] = [];
-  // Cached once so the per-frame HUD update never re-walks the DOM for these.
   private hotbarNames: HTMLElement[] = [];
   private hotbarCounts: HTMLElement[] = [];
   private compassLabels: HTMLElement[] = [];
+  private buildRows: { el: HTMLElement; type: string }[] = [];
+  /** Last string written to #prompt — skips a DOM write on unchanged frames. */
+  private lastPromptText = '';
   private frames = 0;
   private fpsTimer = 0;
   private toastTimer = 0;
@@ -46,25 +67,47 @@ export class Hud {
 
   constructor(root: HTMLElement, backend: string) {
     this.backend = backend;
-    const hud = document.createElement('div');
-    hud.id = 'hud';
-    hud.innerHTML = `
+    this.hudEl = document.createElement('div');
+    this.hudEl.id = 'hud';
+    root.appendChild(this.hudEl);
+    this.build();
+    onLocaleChange(() => this.applyLocale());
+  }
+
+  /** Rebuild the markup in the active language, preserving what was open. */
+  private applyLocale(): void {
+    const paused = !this.pauseMenu.classList.contains('hidden');
+    const helpOpen = this.helpOpen;
+    this.build();
+    this.pauseMenu.classList.toggle('hidden', !paused);
+    this.helpMenu.classList.toggle('hidden', !helpOpen);
+    if (paused) this.refreshSaves();
+    // The prompt is dirty-checked; force the next frame to repaint it.
+    this.lastPromptText = '';
+    this.toastTimer = 0;
+  }
+
+  private build(): void {
+    this.hudEl.innerHTML = this.template();
+    this.bind();
+  }
+
+  private template(): string {
+    return `
       <div id="crosshair"></div>
       <div id="dev-stats"></div>
       <div id="clock"></div>
-      <div id="compass"><div class="c-caret">▾</div>${
-        [['Β', 0], ['ΒΑ', 45], ['Α', 90], ['ΝΑ', 135], ['Ν', 180], ['ΝΔ', 225], ['Δ', 270], ['ΒΔ', 315]]
-          .map(([label, deg]) => `<span class="c-label" data-deg="${deg}">${label}</span>`)
-          .join('')
-      }</div>
+      <div id="compass"><div class="c-caret">▾</div>${STRINGS.compass
+        .map((label, i) => `<span class="c-label" data-deg="${i * 45}">${label}</span>`)
+        .join('')}</div>
       <div id="status-chips">
-        <span class="chip chip-good" id="chip-regen" title="Αναρρώνεις">✚</span>
-        <span class="chip" id="chip-hungry" title="Πείνα">🍖</span>
-        <span class="chip" id="chip-thirsty" title="Δίψα">💧</span>
-        <span class="chip" id="chip-tired" title="Εξάντληση">⚡</span>
-        <span class="chip" id="chip-night" title="Νύχτα">🌙</span>
-        <span class="chip chip-good" id="chip-fire" title="Στο φως της φωτιάς">🔥</span>
-        <span class="chip chip-good" id="chip-armor" title="Θωρακισμένος">🛡</span>
+        <span class="chip chip-good" data-chip="regen" title="${STRINGS.chips.regen}">✚</span>
+        <span class="chip" data-chip="hungry" title="${STRINGS.chips.hungry}">🍖</span>
+        <span class="chip" data-chip="thirsty" title="${STRINGS.chips.thirsty}">💧</span>
+        <span class="chip" data-chip="tired" title="${STRINGS.chips.tired}">⚡</span>
+        <span class="chip" data-chip="night" title="${STRINGS.chips.night}">🌙</span>
+        <span class="chip chip-good" data-chip="fire" title="${STRINGS.chips.fire}">🔥</span>
+        <span class="chip chip-good" data-chip="armor" title="${STRINGS.chips.armor}">🛡</span>
       </div>
       <div id="level-badge">
         <span id="level-num">1</span>
@@ -163,27 +206,47 @@ export class Hud {
           <button id="new-game-btn">${STRINGS.saves.newGame}</button>
         </div>
       </div>`;
-    root.appendChild(hud);
+  }
 
+  private bind(): void {
+    const hud = this.hudEl;
     this.devStats = hud.querySelector('#dev-stats')!;
     this.clock = hud.querySelector('#clock')!;
     this.pauseMenu = hud.querySelector('#pause-menu')!;
+    this.buildMenu = hud.querySelector('#build-menu')!;
+    this.helpMenu = hud.querySelector('#help-menu')!;
     this.prompt = hud.querySelector('#prompt')!;
     this.toast = hud.querySelector('#toast')!;
+    this.saveRows = hud.querySelector('#save-rows')!;
+    this.pickupFeed = hud.querySelector('#pickup-feed')!;
+    this.damageVignette = hud.querySelector('#damage-vignette')!;
+    this.sleepFadeEl = hud.querySelector('#sleep-fade')!;
+    this.levelNum = hud.querySelector('#level-num')!;
+    this.xpFill = hud.querySelector('#xp-mini-fill')!;
+
+    this.statFills.clear();
     for (const el of hud.querySelectorAll<HTMLElement>('.stat-fill')) {
       this.statFills.set(el.dataset.stat!, el);
+    }
+    this.chips.clear();
+    for (const el of hud.querySelectorAll<HTMLElement>('.chip')) {
+      this.chips.set(el.dataset.chip as ChipKey, el);
     }
     this.hotbarSlots = [...hud.querySelectorAll<HTMLElement>('.hotbar-slot')];
     this.hotbarNames = this.hotbarSlots.map((s) => s.querySelector<HTMLElement>('.slot-name')!);
     this.hotbarCounts = this.hotbarSlots.map((s) => s.querySelector<HTMLElement>('.slot-count')!);
     this.compassLabels = [...hud.querySelectorAll<HTMLElement>('#compass .c-label')];
-    this.devStats.textContent = `— fps · ${backend}`;
+    this.buildRows = [...hud.querySelectorAll<HTMLElement>('.build-row')].map((el) => ({
+      el,
+      type: el.dataset.type!,
+    }));
+    this.devStats.textContent = `— fps · ${this.backend}`;
 
     hud.querySelector('#resume-btn')!.addEventListener('click', () => this.onResume?.());
     hud.querySelector('#pause-settings-btn')!.addEventListener('click', () => this.onOpenSettings?.());
     hud.querySelector('#pause-mainmenu-btn')!.addEventListener('click', () => this.onMainMenu?.());
     hud.querySelector('#new-game-btn')!.addEventListener('click', () => this.onNewGame?.());
-    hud.querySelector('#save-rows')!.addEventListener('click', (e) => {
+    this.saveRows.addEventListener('click', (e) => {
       const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-act]');
       if (!btn) return;
       const slot = Number(btn.closest<HTMLElement>('.save-row')!.dataset.slot);
@@ -199,13 +262,13 @@ export class Hud {
   }
 
   refreshSaves(): void {
-    const rows = document.getElementById('save-rows')!;
-    rows.innerHTML = listSaves()
+    const tag = localeTag();
+    this.saveRows.innerHTML = listSaves()
       .map((meta, i) => {
         const slot = i + 1;
         const auto = slot === AUTOSAVE_SLOT ? ` ${STRINGS.saves.autoLabel}` : '';
         const label = meta
-          ? `${STRINGS.saves.day} ${meta.day} — ${meta.savedAt ? new Date(meta.savedAt).toLocaleString('el-GR') : ''}`
+          ? `${STRINGS.saves.day} ${meta.day} — ${meta.savedAt ? new Date(meta.savedAt).toLocaleString(tag) : ''}`
           : STRINGS.saves.empty;
         return `
           <div class="save-row" data-slot="${slot}">
@@ -228,22 +291,21 @@ export class Hud {
 
   /** H toggles the recipes/materials help overlay. */
   toggleHelp(): void {
-    document.getElementById('help-menu')!.classList.toggle('hidden');
+    this.helpMenu.classList.toggle('hidden');
   }
 
   get helpOpen(): boolean {
-    return !document.getElementById('help-menu')!.classList.contains('hidden');
+    return !this.helpMenu.classList.contains('hidden');
   }
 
   closeHelp(): void {
-    document.getElementById('help-menu')!.classList.add('hidden');
+    this.helpMenu.classList.add('hidden');
   }
 
   private lastPickup: { itemId: string; count: number; el: HTMLElement; at: number } | null = null;
 
-  /** "+2 Πέτρα" feed above the hotbar — rapid same-item gains merge into one line. */
+  /** "+2 Stone" feed above the hotbar — rapid same-item gains merge into one line. */
   pushPickup(itemId: string, label: string, count: number): void {
-    const feed = document.getElementById('pickup-feed')!;
     const now = performance.now();
     if (this.lastPickup && this.lastPickup.itemId === itemId && now - this.lastPickup.at < 1800 && this.lastPickup.el.isConnected) {
       this.lastPickup.count += count;
@@ -257,15 +319,15 @@ export class Hud {
     const el = document.createElement('div');
     el.className = 'pickup-entry';
     el.textContent = `+${count} ${label}`;
-    feed.appendChild(el);
+    this.pickupFeed.appendChild(el);
     this.lastPickup = { itemId, count, el, at: now };
-    while (feed.children.length > 5) feed.firstChild!.remove();
+    while (this.pickupFeed.children.length > 5) this.pickupFeed.firstChild!.remove();
     setTimeout(() => el.remove(), 2600);
   }
 
   /** Red edge flash when the player takes a hit. */
   damageFlash(): void {
-    const el = document.getElementById('damage-vignette')!;
+    const el = this.damageVignette;
     el.classList.remove('active');
     // restart the CSS animation
     void el.offsetWidth;
@@ -274,7 +336,7 @@ export class Hud {
 
   /** Quick black fade for sleeping through the night. */
   sleepFade(): void {
-    const el = document.getElementById('sleep-fade')!;
+    const el = this.sleepFadeEl;
     el.classList.add('active');
     setTimeout(() => el.classList.remove('active'), 900);
   }
@@ -302,7 +364,7 @@ export class Hud {
       this.devStats.textContent = line;
     }
     const night = isNight(state);
-    document.getElementById('damage-vignette')!.classList.toggle('low', state.survival.health < 20);
+    this.damageVignette.classList.toggle('low', state.survival.health < 20);
     this.clock.textContent = `${night ? '🌙' : '☀️'} ${STRINGS.day} ${state.day} — ${clockText}`;
     this.renderCompass(state.player.yaw);
     this.renderChips(state, night, nearFire);
@@ -326,7 +388,11 @@ export class Hud {
       this.hotbarCounts[i].textContent = slot ? `×${slot.count}` : '';
     }
 
-    this.prompt.textContent = this.promptText(target, canSleep, placement, state);
+    const promptText = this.promptText(target, canSleep, placement, state);
+    if (promptText !== this.lastPromptText) {
+      this.prompt.textContent = promptText;
+      this.lastPromptText = promptText;
+    }
     this.updateBuildMenu(placement?.kind === 'menu', state);
 
     if (this.toastTimer > 0) {
@@ -350,36 +416,33 @@ export class Hud {
   /** Status/buff chips: light up only when relevant. */
   private renderChips(state: GameState, night: boolean, nearFire: boolean): void {
     const s = state.survival;
-    const set = (id: string, on: boolean, critical = false) => {
-      const el = document.getElementById(id)!;
+    const set = (key: ChipKey, on: boolean, critical = false) => {
+      const el = this.chips.get(key)!;
       el.classList.toggle('active', on);
       el.classList.toggle('critical', on && critical);
     };
-    set('chip-regen', s.hunger > 60 && s.thirst > 60 && s.health < 100);
-    set('chip-hungry', s.hunger < 20, s.hunger <= 0);
-    set('chip-thirsty', s.thirst < 20, s.thirst <= 0);
-    set('chip-tired', s.energy < 10, s.energy <= 2);
-    set('chip-night', night);
-    set('chip-fire', nearFire);
-    set('chip-armor', armorDamageFactor(state.inventory) < 1);
+    set('regen', s.hunger > 60 && s.thirst > 60 && s.health < 100);
+    set('hungry', s.hunger < 20, s.hunger <= 0);
+    set('thirsty', s.thirst < 20, s.thirst <= 0);
+    set('tired', s.energy < 10, s.energy <= 2);
+    set('night', night);
+    set('fire', nearFire);
+    set('armor', armorDamageFactor(state.inventory) < 1);
   }
 
   private renderLevel(state: GameState): void {
     const p = state.progress;
-    document.getElementById('level-num')!.textContent = String(p.level);
+    this.levelNum.textContent = String(p.level);
     const next = p.level >= MAX_LEVEL ? null : xpForNextLevel(p.level);
-    (document.getElementById('xp-mini-fill') as HTMLElement).style.width = next
-      ? `${Math.min(100, (p.xp / next) * 100)}%`
-      : '100%';
+    this.xpFill.style.width = next ? `${Math.min(100, (p.xp / next) * 100)}%` : '100%';
   }
 
   private updateBuildMenu(open: boolean, state: GameState): void {
-    const menu = document.getElementById('build-menu')!;
-    menu.classList.toggle('hidden', !open);
+    this.buildMenu.classList.toggle('hidden', !open);
     if (!open) return;
-    for (const row of menu.querySelectorAll<HTMLElement>('.build-row')) {
-      const def = BUILD_DEFS.find((d) => d.type === row.dataset.type)!;
-      row.classList.toggle('unaffordable', !canAfford(state, def.cost));
+    for (const row of this.buildRows) {
+      const def = BUILD_DEFS.find((d) => d.type === row.type)!;
+      row.el.classList.toggle('unaffordable', !canAfford(state, def.cost));
     }
   }
 
@@ -418,9 +481,9 @@ export class Hud {
         if (target.canCook) return `E — ${STRINGS.prompts.cook} · ${STRINGS.prompts.demolish}`;
         return canSleep ? STRINGS.prompts.sleep : `${STRINGS.prompts.campfire} · ${STRINGS.prompts.demolish}`;
       case 'animal':
-        return `E/κλικ — ${STRINGS.prompts.attack} ${STRINGS.animals[target.animal]}`;
+        return `E/${STRINGS.keys.click} — ${STRINGS.prompts.attack} ${STRINGS.animals[target.animal]}`;
       case 'hollow':
-        return `E/κλικ — ${STRINGS.prompts.attack} ${STRINGS.hollow}`;
+        return `E/${STRINGS.keys.click} — ${STRINGS.prompts.attack} ${STRINGS.hollow}`;
       case 'door':
         return `E — ${target.open ? STRINGS.prompts.doorClose : STRINGS.prompts.doorOpen} · ${STRINGS.prompts.demolish}`;
       case 'chest':

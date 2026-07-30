@@ -9,7 +9,7 @@ You wash up on an island. Gather and craft, build a shelter, hunt wildlife, and 
 ## Features
 
 - **Survival loop.** Hunger, thirst and energy stats, resource harvesting, campfires, cooking, boiling water, and sleeping through the night.
-- **The Σακίδιο.** Inventory and crafting are one diegetic screen: your pack unrolls like a cloth with items as 3D objects on it, and you craft by dragging them into the circle. Rendered as a depth-cleared overlay, so nothing in the world can ever poke through it.
+- **The Backpack.** Inventory and crafting are one diegetic screen: your pack unrolls like a cloth with items as 3D objects on it, and you craft by dragging them into the circle. Rendered as a depth-cleared overlay, so nothing in the world can ever poke through it.
 - **Building, in storeys.** Foundations, walls, doors, windows and roofs with snap placement, plus floors and stairs for a second floor. Storage chests with their own inventory, bed respawn points, repair and demolition. `B` opens a notebook listing every build piece and every crafting recipe.
 - **Wildlife and combat.** Huntable animals, wolf packs, a craftable bow, a stone knife that doubles hide from skinning, hide armor, bandages, and a wooden shield you raise with right-click to block.
 - **The Hollow Ones.** Nocturnal enemies that stalk you in the dark but fear fire — a lit torch carries that safety with you.
@@ -18,6 +18,7 @@ You wash up on an island. Gather and craft, build a shelter, hunt wildlife, and 
 - **Honest simulation.** Enemies can't hit you through walls (line of sight checks), and harvested bushes regrow over time.
 - **Saves.** Auto-save every 2 minutes to localStorage across 3 slots. Cloud saves are planned.
 - **Audio.** Every sound is keyed to an id in SOUNDS.md and synthesized procedurally for now; dropping `public/assets/audio/<id>.ogg` into place swaps in the real recording with no code change. Ambience loops are the exception — they stay silent until recorded rather than hum synthetically forever.
+- **English and Greek.** Switch language in Settings and the whole UI changes instantly, no reload. Each language is its own lazily-loaded chunk, and translations may be partial — anything missing falls back to English. See [TRANSLATING.md](TRANSLATING.md) to add one.
 
 ## Controls
 
@@ -41,7 +42,9 @@ You wash up on an island. Gather and craft, build a shelter, hunt wildlife, and 
 
 ```bash
 pnpm install
-pnpm dev     # open localhost:5173 and click to play
+pnpm dev            # open localhost:5173 and click to play
+pnpm build          # typecheck + production build
+pnpm i18n:check     # translation coverage per language
 ```
 
 Deployed with Docker on [Coolify](https://coolify.io), auto-deploying from `main`.
@@ -50,4 +53,5 @@ Deployed with Docker on [Coolify](https://coolify.io), auto-deploying from `main
 
 - **PLAN.md** for the phased roadmap and task breakdown
 - **LORE.md** for story, enemies and progression design
+- **TRANSLATING.md** for adding a language
 - **CLAUDE.md** for project context

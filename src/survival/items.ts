@@ -1,5 +1,5 @@
 /**
- * Item definitions (data only — display names live in ui/strings.ts).
+ * Item definitions (data only — display names live in the locale files, i18n/).
  * Phase 2 v1: raw materials + berries. Tools arrive with crafting.
  */
 export type ItemId =

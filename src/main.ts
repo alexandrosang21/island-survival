@@ -34,7 +34,7 @@ import { ChestPanel } from './ui/chestPanel';
 import { Hud } from './ui/hud';
 import { Menus } from './ui/menus';
 import { loadSettings, type Settings } from './core/settings';
-import { STRINGS } from './ui/strings';
+import { STRINGS, resolveLocale, setLocale } from './i18n';
 import { hasItem } from './survival/crafting';
 import { BLOCK_ENERGY_COST } from './survival/items';
 import { AudioSystem } from './core/audio';
@@ -53,6 +53,11 @@ function setLoading(text: string): void {
 
 async function main(): Promise<void> {
   const app = document.getElementById('app')!;
+
+  // Language first: everything below reads STRINGS, and a non-English locale
+  // is a lazily fetched chunk that must land before the first label renders.
+  const settings = loadSettings();
+  await setLocale(resolveLocale(settings.language));
 
   setLoading(STRINGS.loading);
   const { renderer, backend } = await createRenderer(app);
@@ -132,7 +137,6 @@ async function main(): Promise<void> {
   };
 
   // ---- Game shell: settings + title/intro/death screens ----
-  const settings = loadSettings();
   const audio = new AudioSystem(settings.volume);
   const applySettings = (s: Settings) => {
     player.sensitivity = s.sensitivity;
@@ -170,7 +174,10 @@ async function main(): Promise<void> {
     while (questCount < state.progress.completedQuests.length) {
       const id = state.progress.completedQuests[questCount++];
       const quest = QUESTS.find((q) => q.id === id);
-      if (quest) hud.showToast(`✓ ${STRINGS.quests.questDone} ${quest.title} (+${quest.xp} XP)`);
+      if (quest) {
+        const title = STRINGS.quests.defs[quest.id].title;
+        hud.showToast(`✓ ${STRINGS.quests.questDone} ${title} (+${quest.xp} XP)`);
+      }
     }
     if (state.progress.level > knownLevel) {
       knownLevel = state.progress.level;
@@ -516,5 +523,5 @@ async function main(): Promise<void> {
 
 main().catch((err) => {
   console.error('Boot failed:', err);
-  setLoading(`Σφάλμα εκκίνησης: ${err instanceof Error ? err.message : String(err)}`);
+  setLoading(`${STRINGS.bootFailed} ${err instanceof Error ? err.message : String(err)}`);
 });

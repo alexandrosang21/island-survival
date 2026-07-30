@@ -3,6 +3,8 @@
  * persisted in localStorage separately from game saves — they belong to the
  * device/player, not the playthrough.
  */
+import type { LocalePreference } from '../i18n';
+
 export interface Settings {
   /** Mouse look multiplier (0.5–2). */
   sensitivity: number;
@@ -13,6 +15,8 @@ export interface Settings {
   pixelRatio: number;
   /** Master audio volume (0–1). */
   volume: number;
+  /** UI language; 'auto' follows the browser. */
+  language: LocalePreference;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +25,7 @@ export const DEFAULT_SETTINGS: Settings = {
   shadows: true,
   pixelRatio: 1,
   volume: 0.8,
+  language: 'auto',
 };
 
 const KEY = 'island-survival:settings';
