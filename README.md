@@ -47,7 +47,7 @@ pnpm build          # typecheck + production build
 pnpm i18n:check     # translation coverage per language
 ```
 
-Hosted on [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) as static files: `pnpm run deploy` builds and publishes `dist/`. The Dockerfile still works on any container host.
+Hosted on [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) as static files. Every push to `main` builds and publishes it; `pnpm run deploy` does the same by hand. The Dockerfile still works on any container host.
 
 ## Project docs
 
