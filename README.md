@@ -47,7 +47,7 @@ pnpm build          # typecheck + production build
 pnpm i18n:check     # translation coverage per language
 ```
 
-Deployed with Docker on [Coolify](https://coolify.io), auto-deploying from `main`.
+Hosted on [Cloudflare Workers](https://developers.cloudflare.com/workers/static-assets/) as static files: `pnpm run deploy` builds and publishes `dist/`. The Dockerfile still works on any container host.
 
 ## Project docs
 

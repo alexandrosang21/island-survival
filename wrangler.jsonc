@@ -1,0 +1,10 @@
+{
+  // Cloudflare Workers static assets. `pnpm run deploy` builds and uploads ./dist
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "island-survival",
+  "compatibility_date": "2026-12-10",
+  "routes": [{ "pattern": "forest.angelov.gr", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist"
+  }
+}
